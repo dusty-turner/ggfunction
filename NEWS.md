@@ -138,6 +138,10 @@ changes are listed below.
   the cap, which understated them and could exclude the true cumulative
   hazard. The clipping message is gone. `band_max = Inf` draws every finite
   upper limit exactly.
+* Ribbons now always mean simultaneous confidence bands and error bars
+  always mean pointwise intervals. `geom_echf_na(conf_geom = "ribbon")`,
+  which drew the pointwise Nelson-Aalen intervals as a ribbon, now errors,
+  and `StatECHFNABand` is no longer exported.
 * Probability-valued geoms (CDF/ECDF/survival/KM, and the QF/PP/SP
   probability axes) train their scales on the transform-valid mathematical
   endpoints 0 and 1, including in narrowed windows; cumulative hazards
@@ -251,9 +255,8 @@ changes are listed below.
 * Added `hdr_xlim` for univariate PDF HDR shading and `hdr_xlim`/`hdr_ylim`
   controls for bivariate HDR delegation.
 * `geom_echf_na()` draws pointwise Nelson-Aalen confidence intervals as gray
-  error bars at event times by default (`conf_geom = "errorbar"`),
-  visually distinguishing them from the simultaneous Kaplan-Meier ribbon band;
-  `conf_geom = "ribbon"` and `conf_geom = "none"` remain available when users
-  want a ribbon or no confidence display.
+  error bars at event times (`conf_geom = "errorbar"`), visually
+  distinguishing them from the simultaneous Kaplan-Meier ribbon band;
+  `conf_geom = "none"` suppresses them.
 * Added manual benchmark and accuracy scripts under `inst/benchmarks/` for
   future manuscript evidence.

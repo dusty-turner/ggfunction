@@ -628,9 +628,10 @@ StatCensorMarks <- ggproto("StatCensorMarks", Stat,
 #'   confidence intervals for the Nelson-Aalen estimate.
 #' @param level Confidence level for the intervals. Defaults to `0.95`.
 #' @param conf_geom Confidence display to use when `conf_int = TRUE`.
-#'   `"errorbar"` (the default) draws pointwise interval bars at event
-#'   times. `"ribbon"` preserves the previous continuous ribbon display.
-#'   `"none"` suppresses the confidence display.
+#'   `"errorbar"` (the default) draws the pointwise intervals as bars at
+#'   event times; `"none"` suppresses them. There is no ribbon option:
+#'   throughout ggfunction, ribbons are reserved for simultaneous confidence
+#'   bands, and the Nelson-Aalen intervals hold only one time at a time.
 #' @param conf_colour Colour or fill for the confidence display. Defaults
 #'   to `"grey60"`.
 #' @param conf_linewidth Line width for `conf_geom = "errorbar"`. Defaults
@@ -680,13 +681,9 @@ StatCensorMarks <- ggproto("StatCensorMarks", Stat,
 #' ggplot(df, aes(x = time, status = status)) +
 #'   geom_echf_na()
 #'
-#' # Without confidence band
+#' # Without confidence intervals
 #' ggplot(df, aes(x = time, status = status)) +
 #'   geom_echf_na(conf_int = FALSE)
-#'
-#' # Previous ribbon-style confidence display
-#' ggplot(df, aes(x = time, status = status)) +
-#'   geom_echf_na(conf_geom = "ribbon")
 #'
 #' # Grouped data
 #' df2 <- data.frame(
@@ -702,7 +699,7 @@ StatCensorMarks <- ggproto("StatCensorMarks", Stat,
 #'   [geom_ecdf_km()] for the Kaplan-Meier survival curve.
 #'
 #' @name geom_echf_na
-#' @aliases StatECHFNA StatECHFNABand StatECHFNAInterval
+#' @aliases StatECHFNA StatECHFNAInterval
 #' @export
 geom_echf_na <- function(
     mapping     = NULL,
@@ -720,11 +717,18 @@ geom_echf_na <- function(
     conf_int    = TRUE,
     level       = 0.95,
     conf_alpha  = 0.4,
-    conf_geom   = c("errorbar", "ribbon", "none"),
+    conf_geom   = c("errorbar", "none"),
     conf_colour = "grey60",
     conf_linewidth = 0.4,
     conf_width  = NULL
 ) {
+  if (identical(conf_geom, "ribbon")) {
+    cli::cli_abort(c(
+      "{.code conf_geom = \"ribbon\"} is not available in {.fn geom_echf_na}.",
+      "i" = "Nelson-Aalen intervals are pointwise, so they are drawn as error bars.",
+      "i" = "Ribbons are reserved for simultaneous confidence bands."
+    ), call = NULL)
+  }
   conf_geom <- match.arg(conf_geom)
 
   default_mapping <- aes(y = after_stat(y))
@@ -754,48 +758,27 @@ geom_echf_na <- function(
 
   if (!conf_int || identical(conf_geom, "none")) return(main_layer)
 
-  if (identical(conf_geom, "ribbon")) {
-    conf_layer <- status_layer(
-      data        = data,
-      mapping     = merge_input_mapping(
-        mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-      ),
-      stat        = StatECHFNABand,
-      geom        = GeomRibbon,
-      position    = position,
-      show.legend = FALSE,
-      inherit.aes = inherit.aes,
-      params      = list(
-        na.rm     = na.rm,
-        level     = level,
-        fill      = conf_colour,
-        linewidth = 0,
-        alpha     = conf_alpha
-      )
-    )
-  } else {
-    conf_params <- list(
-      na.rm     = na.rm,
-      level     = level,
-      colour    = conf_colour,
-      linewidth = conf_linewidth,
-      alpha     = conf_alpha
-    )
-    if (!is.null(conf_width)) conf_params$width <- conf_width
+  conf_params <- list(
+    na.rm     = na.rm,
+    level     = level,
+    colour    = conf_colour,
+    linewidth = conf_linewidth,
+    alpha     = conf_alpha
+  )
+  if (!is.null(conf_width)) conf_params$width <- conf_width
 
-    conf_layer <- status_layer(
-      data        = data,
-      mapping     = merge_input_mapping(
-        mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-      ),
-      stat        = StatECHFNAInterval,
-      geom        = GeomECHFNAErrorbar,
-      position    = position,
-      show.legend = FALSE,
-      inherit.aes = inherit.aes,
-      params      = conf_params
-    )
-  }
+  conf_layer <- status_layer(
+    data        = data,
+    mapping     = merge_input_mapping(
+      mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
+    ),
+    stat        = StatECHFNAInterval,
+    geom        = GeomECHFNAErrorbar,
+    position    = position,
+    show.legend = FALSE,
+    inherit.aes = inherit.aes,
+    params      = conf_params
+  )
 
   list(conf_layer, main_layer)
 }
@@ -860,33 +843,6 @@ StatECHFNA <- ggproto("StatECHFNA", Stat,
     # allows it; no artificial upper endpoint is forced.
     out$baseline_panel <- resolve_stat_baseline(scales$y, 0)$panel
     out
-  }
-)
-
-
-#' @rdname geom_echf_na
-#' @export
-StatECHFNABand <- ggproto("StatECHFNABand", Stat,
-  required_aes = c("x", "status"),
-  dropped_aes  = "status",
-
-  compute_group = function(data, scales, na.rm = FALSE, level = 0.95) {
-    df <- .echf_na_intervals(data$x, data$status, na.rm = na.rm, level = level)
-    if (nrow(df) == 0L) return(df)
-    band <- .expand_step_ribbon(df)
-    band$domain_anchor <- FALSE
-    band$jump <- TRUE
-    rng <- .observed_time_range(data$x, data$status)
-    if (!is.null(rng) && rng[2] > max(df$x)) {
-      band <- rbind(band, data.frame(
-        x = rng[2],
-        ymin = df$ymin[nrow(df)],
-        ymax = df$ymax[nrow(df)],
-        domain_anchor = TRUE,
-        jump = FALSE
-      ))
-    }
-    band
   }
 )
 

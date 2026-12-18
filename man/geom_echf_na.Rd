@@ -4,13 +4,10 @@
 \name{geom_echf_na}
 \alias{geom_echf_na}
 \alias{StatECHFNA}
-\alias{StatECHFNABand}
 \alias{StatECHFNAInterval}
 \title{Plot a Nelson-Aalen Cumulative Hazard Estimate for Censored Data}
 \format{
 An object of class \code{StatECHFNA} (inherits from \code{Stat}, \code{ggproto}, \code{gg}) of length 4.
-
-An object of class \code{StatECHFNABand} (inherits from \code{Stat}, \code{ggproto}, \code{gg}) of length 4.
 
 An object of class \code{StatECHFNAInterval} (inherits from \code{Stat}, \code{ggproto}, \code{gg}) of length 4.
 }
@@ -31,15 +28,13 @@ geom_echf_na(
   conf_int = TRUE,
   level = 0.95,
   conf_alpha = 0.4,
-  conf_geom = c("errorbar", "ribbon", "none"),
+  conf_geom = c("errorbar", "none"),
   conf_colour = "grey60",
   conf_linewidth = 0.4,
   conf_width = NULL
 )
 
 StatECHFNA
-
-StatECHFNABand
 
 StatECHFNAInterval
 }
@@ -150,9 +145,10 @@ confidence intervals for the Nelson-Aalen estimate.}
 to \code{0.4}.}
 
 \item{conf_geom}{Confidence display to use when \code{conf_int = TRUE}.
-\code{"errorbar"} (the default) draws pointwise interval bars at event
-times. \code{"ribbon"} preserves the previous continuous ribbon display.
-\code{"none"} suppresses the confidence display.}
+\code{"errorbar"} (the default) draws the pointwise intervals as bars at
+event times; \code{"none"} suppresses them. There is no ribbon option:
+throughout ggfunction, ribbons are reserved for simultaneous confidence
+bands, and the Nelson-Aalen intervals hold only one time at a time.}
 
 \item{conf_colour}{Colour or fill for the confidence display. Defaults
 to \code{"grey60"}.}
@@ -232,13 +228,9 @@ df <- data.frame(
 ggplot(df, aes(x = time, status = status)) +
   geom_echf_na()
 
-# Without confidence band
+# Without confidence intervals
 ggplot(df, aes(x = time, status = status)) +
   geom_echf_na(conf_int = FALSE)
-
-# Previous ribbon-style confidence display
-ggplot(df, aes(x = time, status = status)) +
-  geom_echf_na(conf_geom = "ribbon")
 
 # Grouped data
 df2 <- data.frame(

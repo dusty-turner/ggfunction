@@ -53,9 +53,10 @@ NULL
 #'
 #' The simultaneous confidence band is the DKW/Massart band.
 #' The half-width is \eqn{\varepsilon = \sqrt{\log(2/\alpha) / (2n)}}, where
-#' \eqn{\alpha = 1 - \texttt{level}}, giving pointwise bounds
-#' \eqn{[\hat{F}_n(x) - \varepsilon,\, \hat{F}_n(x) + \varepsilon]} clipped to
-#' \eqn{[0, 1]}.
+#' \eqn{\alpha = 1 - \texttt{level}}, giving the band
+#' \eqn{[\hat{F}_n(x) - \varepsilon,\, \hat{F}_n(x) + \varepsilon]}, clipped to
+#' \eqn{[0, 1]}, which covers \eqn{F} at every \eqn{x} at once with
+#' probability at least \code{level}.
 #'
 #' @inheritParams ggplot2::geom_path
 #' @param na.rm If `TRUE`, silently remove missing values. Defaults to `FALSE`.

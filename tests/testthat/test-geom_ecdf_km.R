@@ -266,56 +266,6 @@ test_that("StatECDFKMBand returns empty for empty data", {
 })
 
 
-# ── StatECHFNABand ───────────────────────────────────────────────────────────
-
-test_that("StatECHFNABand computes valid band", {
-  result <- StatECHFNABand$compute_group(
-    data = data.frame(
-      x = c(1, 2, 3, 4, 5, 6, 7, 8),
-      status = c(1, 1, 0, 1, 1, 0, 1, 1)
-    ),
-    scales = list(),
-    na.rm = FALSE,
-    level = 0.95
-  )
-  expect_true(nrow(result) > 0)
-  expect_true(all(result$ymin >= 0))
-  expect_true(all(result$ymin <= result$ymax))
-})
-
-test_that("StatECHFNABand uses pointwise normal critical values", {
-  data <- data.frame(
-    x = c(1, 2, 3, 4, 5, 6, 7, 8),
-    status = c(1, 1, 0, 1, 1, 0, 1, 1)
-  )
-  result <- StatECHFNABand$compute_group(
-    data = data,
-    scales = list(),
-    na.rm = FALSE,
-    level = 0.95
-  )
-  tab <- ggfunction:::.tabulate_km(data$x, data$status, na.rm = FALSE)
-  z <- qnorm(0.975)
-  expected <- data.frame(
-    x = tab$time,
-    ymin = pmax(0, tab$chf - z * sqrt(tab$var_chf)),
-    ymax = tab$chf + z * sqrt(tab$var_chf)
-  )
-  expected <- ggfunction:::.expand_step_ribbon(expected)
-  expect_equal(result[, c("x", "ymin", "ymax")], expected, tolerance = 1e-10)
-})
-
-test_that("StatECHFNABand returns empty for empty data", {
-  result <- StatECHFNABand$compute_group(
-    data = data.frame(x = numeric(0), status = integer(0)),
-    scales = list(),
-    na.rm = FALSE,
-    level = 0.95
-  )
-  expect_equal(nrow(result), 0)
-})
-
-
 # ── StatCensorMarks ──────────────────────────────────────────────────────────
 
 test_that("StatCensorMarks returns correct positions", {
@@ -492,29 +442,11 @@ test_that("geom_echf_na allows explicit capless interval bars", {
   expect_equal(unique(interval_data$width), 0)
 })
 
-test_that("geom_echf_na ribbon display remains available", {
-  df <- data.frame(
-    time   = c(1, 2, 3, 4, 5),
-    status = c(1, 1, 0, 1, 1)
+test_that("geom_echf_na refuses a ribbon for its pointwise intervals", {
+  expect_error(
+    geom_echf_na(conf_geom = "ribbon"),
+    "Ribbons are reserved for simultaneous confidence bands"
   )
-  p <- ggplot(df, aes(x = time, status = status)) +
-    geom_echf_na(conf_geom = "ribbon")
-
-  expect_equal(unname(vapply(p$layers, function(layer) class(layer$geom)[1], character(1))),
-               c("GeomRibbon", "GeomCDFDiscrete"))
-
-  built_band <- ggplot_build(p)$data[[1]][, c("x", "ymin", "ymax")]
-  expected_band <- StatECHFNABand$compute_group(
-    data = data.frame(x = df$time, status = df$status),
-    scales = list(),
-    na.rm = FALSE,
-    level = 0.95
-  )
-  expected_band <- expected_band[, c("x", "ymin", "ymax")]
-  row.names(built_band) <- NULL
-  row.names(expected_band) <- NULL
-
-  expect_equal(built_band, expected_band, tolerance = 1e-10)
 })
 
 test_that("geom_echf_na can suppress confidence display via conf_geom", {
