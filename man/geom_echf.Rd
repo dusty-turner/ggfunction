@@ -41,25 +41,30 @@ StatECHFBand
 GeomECHFBandRibbon
 }
 \arguments{
-\item{mapping}{Set of aesthetic mappings created by \code{\link[ggplot2:aes]{aes()}}. If specified and \code{inherit.aes = TRUE} (the default), it is combined with the default mapping at the top level
-of the plot. You must supply \code{mapping} if there is no plot mapping.}
+\item{mapping}{Set of aesthetic mappings created by \code{\link[ggplot2:aes]{aes()}}. If specified and
+\code{inherit.aes = TRUE} (the default), it is combined with the default mapping
+at the top level of the plot. You must supply \code{mapping} if there is no plot
+mapping.}
 
-\item{data}{The data to be displayed in this layer. There are three options:
-\itemize{
-\item \code{NULL} (default): the data is inherited from the plot data as specified
-in the call to \code{\link[ggplot2:ggplot]{ggplot()}}.
-\item A \code{data.frame}, or other object, will override the plot data. All objects
-will be fortified to produce a data frame. See \code{\link[ggplot2:fortify]{fortify()}} for which
-variables will be created.
-\item A \code{function} will be called with a single argument, the plot data. The return
-value must be a \code{data.frame}, and will be used as the layer data. A
-\code{function} can be created from a \code{formula} (e.g. \code{~ head(.x, 10)}).
-}}
+\item{data}{The data to be displayed in this layer. There are three
+options:
 
-\item{stat}{The statistical transformation to use on the data for this layer. When using
-a \verb{geom_*()} function to construct a layer, the \code{stat} argument can be used
-to override the default coupling between geoms and stats. The \code{stat} argument
-accepts the following:
+If \code{NULL}, the default, the data is inherited from the plot
+data as specified in the call to \code{\link[ggplot2:ggplot]{ggplot()}}.
+
+A \code{data.frame}, or other object, will override the plot
+data. All objects will be fortified to produce a data frame. See
+\code{\link[ggplot2:fortify]{fortify()}} for which variables will be created.
+
+A \code{function} will be called with a single argument,
+the plot data. The return value must be a \code{data.frame}, and
+will be used as the layer data. A \code{function} can be created
+from a \code{formula} (e.g. \code{~ head(.x, 10)}).}
+
+\item{stat}{The statistical transformation to use on the data for this layer.
+When using a \verb{geom_*()} function to construct a layer, the \code{stat}
+argument can be used to override the default coupling between geoms and
+stats. The \code{stat} argument accepts the following:
 \itemize{
 \item A \code{Stat} ggproto subclass, for example \code{StatCount}.
 \item A string naming the stat. To give the stat as a string, strip the
@@ -69,42 +74,42 @@ give the stat as \code{"count"}.
 \link[ggplot2:layer_stats]{layer stat} documentation.
 }}
 
-\item{position}{A position adjustment to use on the data for this layer. This can be used in
-various ways, including to prevent overplotting and improving the display.
-The \code{position} argument accepts the following:
+\item{position}{A position adjustment to use on the data for this layer. This
+can be used in various ways, including to prevent overplotting and
+improving the display. The \code{position} argument accepts the following:
 \itemize{
 \item The result of calling a position function, such as \code{position_jitter()}.
 This method allows for passing extra arguments to the position.
 \item A string naming the position adjustment. To give the position as a
-string, strip the function name of the \code{position_} prefix. For example, to
-use \code{position_jitter()}, give the position as \code{"jitter"}.
+string, strip the function name of the \code{position_} prefix. For example,
+to use \code{position_jitter()}, give the position as \code{"jitter"}.
 \item For more information and other ways to specify the position, see the
 \link[ggplot2:layer_positions]{layer position} documentation.
 }}
 
-\item{...}{Other arguments passed on to \code{\link[ggplot2:layer]{layer()}}'s \code{params} argument. These arguments
-broadly fall into one of 4 categories below. Notably, further arguments to
-the \code{position} argument, or aesthetics that are required can
-\emph{not} be passed through \code{...}. Unknown arguments that are not part of the 4
-categories below are ignored.
+\item{...}{Other arguments passed on to \code{\link[ggplot2:layer]{layer()}}'s \code{params} argument. These
+arguments broadly fall into one of 4 categories below. Notably, further
+arguments to the \code{position} argument, or aesthetics that are required
+can \emph{not} be passed through \code{...}. Unknown arguments that are not part
+of the 4 categories below are ignored.
 \itemize{
 \item Static aesthetics that are not mapped to a scale, but are at a fixed
-value and apply to the layer as a whole. For example, \code{colour = "red"} or
-\code{linewidth = 3}. The geom's documentation has an \strong{Aesthetics} section
-that lists the available options. The 'required' aesthetics cannot be
-passed on to the \code{params}. Please note that while passing unmapped
-aesthetics as vectors is technically possible, the order and required
-length is not guaranteed to be parallel to the input data.
+value and apply to the layer as a whole. For example, \code{colour = "red"}
+or \code{linewidth = 3}. The geom's documentation has an \strong{Aesthetics}
+section that lists the available options. The 'required' aesthetics
+cannot be passed on to the \code{params}. Please note that while passing
+unmapped aesthetics as vectors is technically possible, the order and
+required length is not guaranteed to be parallel to the input data.
 \item When constructing a layer using
-a \verb{stat_*()} function, the \code{...} argument can be used to pass on parameters
-to the \code{geom} part of the layer. An example of this is
+a \verb{stat_*()} function, the \code{...} argument can be used to pass on
+parameters to the \code{geom} part of the layer. An example of this is
 \code{stat_density(geom = "area", outline.type = "both")}. The geom's
 documentation lists which parameters it can accept.
 \item Inversely, when constructing a layer using a
 \verb{geom_*()} function, the \code{...} argument can be used to pass on parameters
 to the \code{stat} part of the layer. An example of this is
-\code{geom_area(stat = "density", adjust = 0.5)}. The stat's documentation lists
-which parameters it can accept.
+\code{geom_area(stat = "density", adjust = 0.5)}. The stat's documentation
+lists which parameters it can accept.
 \item The \code{key_glyph} argument of \code{\link[ggplot2:layer]{layer()}} may also be passed on through
 \code{...}. This can be one of the functions described as
 \link[ggplot2:draw_key]{key glyphs}, to change the display of the layer in the legend.
@@ -112,17 +117,18 @@ which parameters it can accept.
 
 \item{na.rm}{If \code{TRUE}, silently remove missing values. Defaults to \code{FALSE}.}
 
-\item{show.legend}{Logical. Should this layer be included in the legends? \code{NA}, the default,
-includes if any aesthetics are mapped. \code{FALSE} never includes, and \code{TRUE}
-always includes. It can also be a named logical vector to finely select the
-aesthetics to display. To include legend keys for all levels, even when no
-data exists, use \code{TRUE}.  If \code{NA}, all levels are shown in legend, but
-unobserved levels are omitted.}
+\item{show.legend}{logical. Should this layer be included in the legends?
+\code{NA}, the default, includes if any aesthetics are mapped.
+\code{FALSE} never includes, and \code{TRUE} always includes.
+It can also be a named logical vector to finely select the aesthetics to
+display. To include legend keys for all levels, even
+when no data exists, use \code{TRUE}.  If \code{NA}, all levels are shown in legend,
+but unobserved levels are omitted.}
 
-\item{inherit.aes}{If \code{FALSE}, overrides the default aesthetics, rather than combining with
-them. This is most useful for helper functions that define both data and
-aesthetics and shouldn't inherit behaviour from the default plot
-specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
+\item{inherit.aes}{If \code{FALSE}, overrides the default aesthetics,
+rather than combining with them. This is most useful for helper functions
+that define both data and aesthetics and shouldn't inherit behaviour from
+the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 
 \item{open_fill}{Fill color for the open (hollow) endpoint circles. Defaults
 to \code{NULL}, which uses the active theme's panel background color.}
@@ -146,9 +152,11 @@ confidence band around the ECDF.}
 \item{conf_alpha}{Alpha (transparency) of the confidence ribbon. Defaults
 to \code{0.4}.}
 
-\item{band_max}{Maximum value of \eqn{H} for the upper confidence band.
-Defaults to \code{NULL}, which clips at \eqn{\log(2n)} and emits an
-informational message. Set to \code{Inf} to disable clipping entirely.}
+\item{band_max}{Largest upper confidence limit, on the cumulative hazard
+scale, that is drawn exactly. Upper limits above it are drawn open-ended
+to the top panel edge, and the band is omitted where its lower limit
+exceeds it. Defaults to \code{NULL}, which uses \eqn{\log(2n)}. Set to \code{Inf} to
+draw every finite upper limit exactly.}
 }
 \value{
 A ggplot2 layer, or a list of two layers when \code{conf_int = TRUE}.
@@ -171,12 +179,16 @@ cumulative hazard scale. The half-width on the CDF scale is
 \eqn{\varepsilon = \sqrt{\log(2/\alpha) / (2n)}}, where
 \eqn{\alpha = 1 - \texttt{level}}. The CDF bounds
 \eqn{[\hat{F}_n(x) - \varepsilon,\, \hat{F}_n(x) + \varepsilon]} are
-clipped to \eqn{[0, 1 - 1/(2n)]} and transformed via
-\eqn{H = -\log(1 - F)} to give the band on the cumulative hazard scale.
-This caps the displayed upper band at \eqn{\log(2n)}, since the ECDF has
-resolution \eqn{1/n} and CDF values closer to 1 than \eqn{1/(2n)} are
-below the estimator's resolution. When clipping occurs, an informational
-message is emitted.
+clipped to \eqn{[0, 1]} and transformed via \eqn{H = -\log(1 - F)} to give
+the band on the cumulative hazard scale. As for \code{\link[=geom_ecdf]{geom_ecdf()}}, the band
+covers the whole real line, so it runs to the left and right panel edges.
+
+Where \eqn{\hat{F}_n(x) + \varepsilon \ge 1} the upper limit is infinite.
+Upper limits above \code{band_max}, which defaults to \eqn{\log(2n)}, are drawn
+as open-ended, running to the top panel edge like the tails of
+\code{\link[=geom_eqf]{geom_eqf()}}. The default reflects the ECDF's resolution of \eqn{1/n}: CDF
+values closer to 1 than \eqn{1/(2n)} are below the estimator's resolution.
+Upper limits are never flattened at the cap, which would understate them.
 }
 \section{Computed variables}{
 

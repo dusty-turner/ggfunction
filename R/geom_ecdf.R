@@ -570,17 +570,23 @@ StatEPMF <- ggproto("StatEPMF", Stat,
 #' \eqn{\varepsilon = \sqrt{\log(2/\alpha) / (2n)}}, where
 #' \eqn{\alpha = 1 - \texttt{level}}. The CDF bounds
 #' \eqn{[\hat{F}_n(x) - \varepsilon,\, \hat{F}_n(x) + \varepsilon]} are
-#' clipped to \eqn{[0, 1 - 1/(2n)]} and transformed via
-#' \eqn{H = -\log(1 - F)} to give the band on the cumulative hazard scale.
-#' This caps the displayed upper band at \eqn{\log(2n)}, since the ECDF has
-#' resolution \eqn{1/n} and CDF values closer to 1 than \eqn{1/(2n)} are
-#' below the estimator's resolution. When clipping occurs, an informational
-#' message is emitted.
+#' clipped to \eqn{[0, 1]} and transformed via \eqn{H = -\log(1 - F)} to give
+#' the band on the cumulative hazard scale. As for [geom_ecdf()], the band
+#' covers the whole real line, so it runs to the left and right panel edges.
+#'
+#' Where \eqn{\hat{F}_n(x) + \varepsilon \ge 1} the upper limit is infinite.
+#' Upper limits above `band_max`, which defaults to \eqn{\log(2n)}, are drawn
+#' as open-ended, running to the top panel edge like the tails of
+#' [geom_eqf()]. The default reflects the ECDF's resolution of \eqn{1/n}: CDF
+#' values closer to 1 than \eqn{1/(2n)} are below the estimator's resolution.
+#' Upper limits are never flattened at the cap, which would understate them.
 #'
 #' @inheritParams geom_ecdf
-#' @param band_max Maximum value of \eqn{H} for the upper confidence band.
-#'   Defaults to `NULL`, which clips at \eqn{\log(2n)} and emits an
-#'   informational message. Set to `Inf` to disable clipping entirely.
+#' @param band_max Largest upper confidence limit, on the cumulative hazard
+#'   scale, that is drawn exactly. Upper limits above it are drawn open-ended
+#'   to the top panel edge, and the band is omitted where its lower limit
+#'   exceeds it. Defaults to `NULL`, which uses \eqn{\log(2n)}. Set to `Inf` to
+#'   draw every finite upper limit exactly.
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -722,8 +728,8 @@ StatECHF <- ggproto("StatECHF", Stat,
   }
 )
 
-#' Validate the ECHF band cap: NULL (default log(2n) cap), Inf (genuinely
-#' unbounded), or one finite non-negative scalar.
+#' Validate the ECHF band cap: NULL (default log(2n) cap), Inf (every finite
+#' upper limit drawn exactly), or one finite non-negative scalar.
 #' @noRd
 validate_band_max <- function(band_max) {
   if (is.null(band_max)) return(NULL)
@@ -746,34 +752,36 @@ StatECHFBand <- ggproto("StatECHFBand", Stat,
     if (nrow(tab) == 0L) return(data.frame())
     n   <- tab$n[1L]
     eps <- sqrt(log(2 / (1 - level)) / (2 * n))
-    cdf_lower <- pmax(0, tab$cdf - eps)
-    cdf_upper <- tab$cdf + eps
-    h_lower <- -log1p(-cdf_lower)
+
+    # As for the ECDF band, the band covers the whole line: F_n = 0 left of
+    # the first observation and F_n = 1 from the last one onward.
+    x   <- c(-Inf, tab$x)
+    cdf <- c(0, tab$cdf)
+    h_lower <- -log1p(-pmax(0, cdf - eps))
     # Where F_n + eps >= 1 the true upper bound is infinite. The log
     # branch is evaluated only where it is defined.
+    cdf_upper <- cdf + eps
     h_upper <- rep(Inf, length(cdf_upper))
     defined <- cdf_upper < 1
     h_upper[defined] <- -log1p(-cdf_upper[defined])
 
+    # Upper limits above the cap are open-ended: Inf, which the ribbon draws
+    # at the panel edge. Flattening them at the cap would understate them.
     cap <- if (is.null(band_max)) log(2 * n) else band_max
-    keep <- rep(TRUE, length(h_lower))
-    if (is.finite(cap)) {
-      if (is.null(band_max) && any(h_upper > cap)) {
-        cli::cli_inform(
-          "Upper confidence band clipped at {.val H} = {round(cap, 2)} ({.code log(2n)}); true upper bound is infinite where {.code F_n(x) + eps >= 1}. Set {.arg band_max = Inf} to disable."
-        )
-      }
-      # Intersect the band with [0, cap]: rows whose lower bound exceeds the
-      # cap are omitted; retained rows keep ymin <= ymax.
-      keep <- h_lower <= cap
-      h_upper <- pmin(h_upper, cap)
-    }
-    df  <- data.frame(
-      x    = tab$x[keep],
-      ymin = h_lower[keep],
-      ymax = h_upper[keep]
+    h_upper[h_upper > cap] <- Inf
+    # A row whose lower limit exceeds the cap lies wholly above the displayed
+    # range and is omitted. h_lower is nondecreasing, so the retained rows are
+    # a prefix, and the first row (h_lower = 0) is always retained.
+    m <- sum(h_lower <= cap)
+    df <- data.frame(x = x[seq_len(m)], ymin = h_lower[seq_len(m)],
+                     ymax = h_upper[seq_len(m)])
+    # The last retained level holds until the first omitted row, or to the
+    # right panel edge when every row is retained.
+    x_end <- if (m < length(x)) x[m + 1L] else Inf
+    rbind(
+      .expand_step_ribbon(df),
+      data.frame(x = x_end, ymin = df$ymin[m], ymax = df$ymax[m])
     )
-    .expand_step_ribbon(df)
   }
 )
 

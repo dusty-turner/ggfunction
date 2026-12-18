@@ -207,18 +207,29 @@ test_that("band_max = Inf keeps genuinely unbounded upper ECHF bounds", {
   )
   expect_true(any(is.infinite(unbounded$ymax)))
 
-  default <- suppressMessages(StatECHFBand$compute_group(
+  # The default cap log(2n) bounds the finite limits; limits above it are
+  # open-ended rather than flattened at the cap.
+  default <- StatECHFBand$compute_group(
     d, scales = list(x = NULL, y = NULL), band_max = NULL
-  ))
-  expect_true(all(is.finite(default$ymax)))
-  expect_equal(max(default$ymax), log(20), tolerance = 1e-12)
+  )
+  default_finite <- is.finite(default$ymax)
+  expect_true(any(!default_finite))
+  expect_lte(max(default$ymax[default_finite]), log(20))
 
   finite <- StatECHFBand$compute_group(
-    d, scales = list(x = NULL, y = NULL), band_max = 0.5
+    d, scales = list(x = NULL, y = NULL), band_max = 0.8
   )
-  expect_lte(max(finite$ymax), 0.5)
+  finite_ymax <- finite$ymax[is.finite(finite$ymax)]
+  expect_gt(length(finite_ymax), 0)
+  expect_lte(max(finite_ymax), 0.8)
+  expect_true(all(finite$ymax[!is.finite(finite$ymax)] == Inf))
   expect_true(all(finite$ymin <= finite$ymax))
-  expect_true(all(finite$ymin <= 0.5))
+  expect_true(all(finite$ymin <= 0.8))
+  # The band stops where its lower limit leaves [0, 0.8]: the last retained
+  # level holds up to the first omitted observation, not past it.
+  eps <- sqrt(log(2 / 0.05) / 20)
+  first_omitted <- which(-log1p(-pmax(0, (1:10) / 10 - eps)) > 0.8)[1]
+  expect_equal(max(finite$x), first_omitted)
 })
 
 test_that("band_max is validated", {

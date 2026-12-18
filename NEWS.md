@@ -124,9 +124,14 @@ changes are listed below.
   horizontally through trailing censoring; each grouped curve stops at its
   own maximum follow-up; and censor marks no longer change the trained
   x domain.
-* `band_max = Inf` in `geom_echf()` now genuinely disables the upper cap:
-  where `F_n + eps >= 1` the upper band is exactly infinite, retained in
-  the built data, and rendered at the visible panel edge.
+* The `geom_echf()` band now covers the whole line, as the `geom_ecdf()`
+  band does: it runs to the left and right panel edges instead of stopping
+  at the first and last observations. Upper limits above `band_max`
+  (default `log(2n)`), including the infinite ones where `F_n + eps >= 1`,
+  are drawn open-ended to the top panel edge instead of being flattened at
+  the cap, which understated them and could exclude the true cumulative
+  hazard. The clipping message is gone. `band_max = Inf` draws every finite
+  upper limit exactly.
 * Probability-valued geoms (CDF/ECDF/survival/KM, and the QF/PP/SP
   probability axes) train their scales on the transform-valid mathematical
   endpoints 0 and 1, including in narrowed windows; cumulative hazards

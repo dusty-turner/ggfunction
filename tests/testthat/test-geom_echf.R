@@ -61,40 +61,73 @@ test_that("StatECHF handles ties", {
 # ── StatECHFBand ──────────────────────────────────────────────────────────────
 
 test_that("StatECHFBand structure is valid", {
-  result <- suppressMessages(StatECHFBand$compute_group(
+  result <- StatECHFBand$compute_group(
     data = data.frame(x = c(1, 2, 3, 4, 5)),
     scales = list(),
     na.rm = FALSE,
     level = 0.95
-  ))
+  )
   expect_true(nrow(result) > 0)
   expect_true(all(result$ymin >= 0))
   expect_true(all(result$ymin <= result$ymax))
   expect_true(all(is.finite(result$ymin)))
-  expect_true(all(is.finite(result$ymax)))
+  expect_false(anyNA(result$ymax))
 })
 
-test_that("StatECHFBand clips upper bound at log(2n)", {
+test_that("StatECHFBand spans the whole line, like the ECDF band", {
+  x <- c(0.3, 1.1, 1.7, 2.2, 3.4, 4.0, 5.2, 6.1)
+  n <- length(x)
+  eps <- sqrt(log(2 / 0.05) / (2 * n))
+  result <- StatECHFBand$compute_group(
+    data = data.frame(x = x), scales = list(), level = 0.95
+  )
+  expect_equal(result$x[1], -Inf)
+  expect_equal(result$x[nrow(result)], Inf)
+  # Left of the first observation F_n = 0: the band is [0, -log(1 - eps)].
+  expect_equal(result$ymin[1], 0)
+  expect_equal(result$ymax[1], -log1p(-eps))
+  # From the last observation on F_n = 1: the band is [-log(eps), Inf].
+  expect_equal(result$ymin[nrow(result)], -log(eps))
+  expect_equal(result$ymax[nrow(result)], Inf)
+})
+
+test_that("StatECHFBand draws upper limits above log(2n) open-ended", {
   n <- 50
-  result <- suppressMessages(StatECHFBand$compute_group(
+  result <- StatECHFBand$compute_group(
     data = data.frame(x = seq_len(n)),
     scales = list(),
     na.rm = FALSE,
     level = 0.95
-  ))
-  expect_true(max(result$ymax) <= log(2 * n) + 0.01)
+  )
+  finite <- is.finite(result$ymax)
+  expect_true(any(!finite))
+  expect_true(all(result$ymax[finite] <= log(2 * n)))
+  expect_true(all(result$ymax[!finite] == Inf))
 })
 
-test_that("StatECHFBand emits message when clipping", {
-  expect_message(
+test_that("StatECHFBand is silent under the default cap", {
+  expect_silent(
     StatECHFBand$compute_group(
       data = data.frame(x = c(1, 2, 3, 4, 5)),
       scales = list(),
       na.rm = FALSE,
       level = 0.95
-    ),
-    "Upper confidence band clipped"
+    )
   )
+})
+
+test_that("the ECHF band reaches the panel edges on the right and top", {
+  set.seed(1)
+  df <- data.frame(x = rexp(80))
+  g <- ggplotGrob(ggplot(df, aes(x = x)) + geom_echf())
+  polys <- find_grobs(g, c("polygon", "ribbon"))
+  expect_gt(length(polys), 0)
+  xs <- unlist(lapply(polys, function(gr) as.numeric(gr$x)))
+  ys <- unlist(lapply(polys, function(gr) as.numeric(gr$y)))
+  expect_true(all(is.finite(c(xs, ys))))
+  expect_lte(min(xs), 0.01)
+  expect_gte(max(xs), 0.99)
+  expect_gte(max(ys), 0.99)
 })
 
 test_that("StatECHFBand returns empty for empty data", {
