@@ -98,8 +98,14 @@ changes are listed below.
   scalar `p` in (0, 1), `p_lower`/`p_upper` supplied together with
   `p_lower < p_upper`, no `p` alongside the pair, and
   `shade_outside = TRUE` only with a complete pair.
-* Plotting-position offsets (`a`) are validated after `ppoints()`;
-  `band_max` must be `NULL`, `Inf`, or one finite non-negative number.
+* Plotting-position offsets `a` in `geom_ppplot()`, `geom_spplot()` and
+  `geom_qqplot()` must lie in [0, 1), checked when the layer is
+  constructed. Such offsets keep each plotting position between
+  `(i - 1)/n` and `i/n`, which the DKW band's coverage guarantee requires;
+  previously any offset giving increasing positions in (0, 1) was accepted,
+  and at `a = -10` the nominal 95% PP band covered only about 91% of
+  samples. `band_max` must be `NULL`, `Inf`, or one finite non-negative
+  number.
 
 ### Survival and empirical statistics
 

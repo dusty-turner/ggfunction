@@ -584,10 +584,23 @@ make_qf_function <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
 }
 
 #' @noRd
-order_stat_sample <- function(x, na.rm = FALSE, a = 1 / 2) {
-  if (!is.numeric(a) || length(a) != 1L || !is.finite(a)) {
-    cli::cli_abort("{.arg a} must be a single finite number.")
+validate_ppoints_offset <- function(a) {
+  # The DKW band contains the i-th point only when its plotting position lies
+  # in [(i - 1)/n, i/n]. Offsets in [0, 1) guarantee that (and give positions
+  # in (0, 1) that increase); a negative offset violates it once n is large
+  # enough, and a >= 1 gives invalid positions.
+  if (!is.numeric(a) || length(a) != 1L || !is.finite(a) || a < 0 || a >= 1) {
+    cli::cli_abort(c(
+      "{.arg a} must be a single number in [0, 1), not {.val {a}}.",
+      "i" = "Offsets in [0, 1) keep each plotting position between (i - 1)/n and i/n, where the confidence band is guaranteed to cover it."
+    ), call = NULL)
   }
+  invisible(a)
+}
+
+#' @noRd
+order_stat_sample <- function(x, na.rm = FALSE, a = 1 / 2) {
+  validate_ppoints_offset(a)
 
   keep <- is.finite(x)
   n_removed <- sum(!keep)
@@ -604,17 +617,7 @@ order_stat_sample <- function(x, na.rm = FALSE, a = 1 / 2) {
     return(data.frame(sample = numeric(0), p = numeric(0), n = integer(0)))
   }
 
-  p <- stats::ppoints(n, a = a)
-  # Invalid offsets produce non-finite, out-of-range, or non-increasing
-  # plotting positions; reject them before any band construction.
-  if (any(!is.finite(p)) || any(p <= 0) || any(p >= 1) ||
-      (n > 1L && any(diff(p) <= 0))) {
-    cli::cli_abort(
-      "{.arg a} = {a} produces invalid plotting positions; use an offset such as 1/2 or 3/8."
-    )
-  }
-
-  data.frame(sample = x, p = p, n = n)
+  data.frame(sample = x, p = stats::ppoints(n, a = a), n = n)
 }
 
 #' Resolve open_fill for discrete step-function geoms

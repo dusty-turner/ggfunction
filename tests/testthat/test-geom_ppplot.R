@@ -6,6 +6,40 @@ test_that("order_stat_sample sorts data and computes plotting positions", {
   expect_equal(result$n, c(3L, 3L, 3L))
 })
 
+test_that("order_stat_sample accepts offsets in [0, 1) only", {
+  for (a in list(-1 / 2, -10, 1, 1.5, NA_real_, Inf, c(0.25, 0.5), "a")) {
+    expect_error(
+      ggfunction:::order_stat_sample(c(3, 1, 2), a = a),
+      "must be a single number in \\[0, 1\\)"
+    )
+  }
+  for (a in c(0, 3 / 8, 1 / 2, 0.99)) {
+    expect_no_error(ggfunction:::order_stat_sample(c(3, 1, 2), a = a))
+  }
+})
+
+test_that("accepted offsets keep plotting positions in [(i - 1)/n, i/n]", {
+  # The DKW band covers the i-th PP point only for such positions.
+  for (n in c(1, 2, 5, 10, 50, 500)) {
+    i <- seq_len(n)
+    for (a in c(0, 3 / 8, 1 / 2, 0.9)) {
+      p <- ggfunction:::order_stat_sample(seq_len(n), a = a)$p
+      expect_true(all(p >= (i - 1) / n - 1e-12 & p <= i / n + 1e-12))
+    }
+  }
+})
+
+test_that("diagnostic layers reject offsets that void the band guarantee", {
+  # a = -10 places positions outside [(i - 1)/n, i/n]; at n = 50 the
+  # nominal 95% PP band covered only about 91% of uniform samples.
+  # The layers reject such an offset at construction.
+  msg <- "must be a single number in \\[0, 1\\)"
+  expect_error(geom_ppplot(fun = punif, null_type = "continuous", a = -10), msg)
+  expect_error(geom_spplot(fun = punif, null_type = "continuous", a = -10), msg)
+  expect_error(geom_qqplot(fun = qunif, a = -10), msg)
+  expect_error(geom_ppplot(fun = punif, conf_int = FALSE, a = 1), msg)
+})
+
 test_that("order_stat_sample handles non-finite values", {
   expect_warning(
     result <- ggfunction:::order_stat_sample(c(1, NA, Inf, 2), na.rm = FALSE),

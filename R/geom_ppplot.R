@@ -92,8 +92,10 @@
 #'   to `0.4`.
 #' @param band_n Number of points used to draw the DKW ribbon. Defaults to
 #'   `501`.
-#' @param a Plotting-position offset passed to [stats::ppoints()]. Defaults to
-#'   `1 / 2`, giving \eqn{p_i = (i - 0.5) / n}.
+#' @param a Plotting-position offset passed to [stats::ppoints()], a number in
+#'   \eqn{[0, 1)}. Defaults to `1 / 2`, giving \eqn{p_i = (i - 0.5) / n}. Such
+#'   offsets keep each plotting position between \eqn{(i - 1)/n} and
+#'   \eqn{i/n}, which the confidence band's coverage guarantee requires.
 #' @param identity_line Logical. If `TRUE` (the default), draw the reference
 #'   line \eqn{y = x}.
 #' @param line_color,line_linetype,line_linewidth Appearance of the identity
@@ -223,6 +225,8 @@ geom_ppplot <- function(
     stroke = NULL,
     color = NULL
 ) {
+
+  validate_ppoints_offset(a)
 
   # PP/SP confidence bands are continuous-null procedures: a band
   # request requires an explicit declaration, and a discrete null cannot
@@ -372,6 +376,8 @@ geom_spplot <- function(
     color = NULL
 ) {
 
+  validate_ppoints_offset(a)
+
   # PP/SP confidence bands are continuous-null procedures: a band
   # request requires an explicit declaration, and a discrete null cannot
   # request a band. The point diagnostic itself needs no declaration.
@@ -518,6 +524,8 @@ geom_qqplot <- function(
     stroke = NULL,
     color = NULL
 ) {
+  validate_ppoints_offset(a)
+
   point_aes_params <- normalise_colour_params(list(...))
   has_fixed_colour <- "colour" %in% names(point_aes_params) || !is.null(color)
 
