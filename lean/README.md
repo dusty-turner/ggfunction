@@ -899,16 +899,16 @@ theorem qq_band_coverage {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
 
 ## Highest density regions
 
-> \[…\] discrete HDR shading similarly uses the smallest containing set,
-> including all support points tied at the cutoff mass.
+> Discrete HDR shading likewise uses a cutoff: it shades every support
+> point whose mass is at least the cutoff, including all points tied at
+> it. No set of support points with at least as much probability has
+> fewer points, although ties can make the shaded set larger than the
+> smallest set reaching the requested coverage.
 
 The layers shade $\{x : f(x) \ge c\}$, where $c$ is the largest cutoff
-whose set reaches the requested coverage. In the discrete case, no set
-of support points with at least the HDR’s mass has fewer points. Because
-every point tied at the cutoff is included, the HDR can be larger than
-the smallest set that reaches the requested coverage; that is the sense
-of the manuscript’s “including all support points tied at the cutoff
-mass”:
+whose set reaches the requested coverage. Until December 2026 the
+manuscript called this “the smallest containing set”, which ties make
+false; the example below is the reason for the current wording.
 
 ```lean
 /-- The discrete HDR at cutoff `c`: every support point with mass at least `c`, so all
