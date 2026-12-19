@@ -257,7 +257,7 @@ ggplot(ecdf_data, aes(x = x, colour = group, fill = group)) +
   labs(x = "x", y = "empirical CDF", colour = "group", fill = "group")
 
 
-## ----echf-complete, fig.width=7, fig.height=3, out.width="95%", fig.cap="The same complete exponential sample shown as an ECDF and as an empirical cumulative hazard. The ECDF is curved under an exponential model, while the cumulative-hazard target is linear. The displayed ECHF upper band is clipped where the transformed upper DKW bound saturates."----
+## ----echf-complete, fig.width=7, fig.height=3, out.width="95%", fig.cap="The same complete exponential sample shown as an ECDF and as an empirical cumulative hazard. The ECDF is curved under an exponential model, while the cumulative-hazard target is linear. Where the transformed upper DKW bound is infinite, the ECHF band runs to the top of the panel."----
 set.seed(3104)
 haz_data <- data.frame(x = rexp(100, rate = 0.6))
 haz_xlim <- c(0, max(haz_data$x))

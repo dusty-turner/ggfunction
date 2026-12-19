@@ -8,7 +8,8 @@
 \bibitem[Aalen(1978)]{aalen1978nonparametric}
 O.~Aalen.
 \newblock Nonparametric inference for a family of counting processes.
-\newblock \emph{The Annals of Statistics}, 6\penalty0 (4):\penalty0 701--726, 1978.
+\newblock \emph{The Annals of Statistics}, 6\penalty0 (4):\penalty0 701--726,
+  1978.
 \newblock \doi{10.1214/aos/1176344247}.
 
 \bibitem[Almeida et~al.(2018)Almeida, Loy, and Hofmann]{almeida2018qqplotr}
@@ -19,20 +20,23 @@ A.~Almeida, A.~Loy, and H.~Hofmann.
 
 \bibitem[Almeida et~al.(2025)Almeida, Loy, and Hofmann]{qqplotr}
 A.~Almeida, A.~Loy, and H.~Hofmann.
-\newblock \emph{{qqplotr}: Quantile-Quantile Plot Extensions for {ggplot2}}, 2025.
+\newblock \emph{{qqplotr}: Quantile-Quantile Plot Extensions for {ggplot2}},
+  2025.
 \newblock URL \url{https://CRAN.R-project.org/package=qqplotr}.
 \newblock R package version 0.0.7.
 
 \bibitem[Campitelli(2024)]{metR}
 E.~Campitelli.
-\newblock \emph{{metR}: Tools for Easier Analysis of Meteorological Fields}, 2024.
+\newblock \emph{{metR}: Tools for Easier Analysis of Meteorological Fields},
+  2024.
 \newblock URL \url{https://CRAN.R-project.org/package=metR}.
 \newblock R package.
 
 \bibitem[Greenwood(1926)]{greenwood1926natural}
 M.~Greenwood.
 \newblock \emph{A Report on the Natural Duration of Cancer}.
-\newblock Number~33 in Reports on Public Health and Medical Subjects. His Majesty's Stationery Office, London, 1926.
+\newblock Number~33 in Reports on Public Health and Medical Subjects. His
+  Majesty's Stationery Office, London, 1926.
 
 \bibitem[Hester and Vaughan(2025)]{bench}
 J.~Hester and D.~Vaughan.
@@ -42,29 +46,34 @@ J.~Hester and D.~Vaughan.
 
 \bibitem[Hyndman et~al.(2024)Hyndman, Einbeck, and Wand]{hdrcde}
 R.~J. Hyndman, J.~Einbeck, and M.~P. Wand.
-\newblock \emph{{hdrcde}: Highest Density Regions and Conditional Density Estimation}, 2024.
+\newblock \emph{{hdrcde}: Highest Density Regions and Conditional Density
+  Estimation}, 2024.
 \newblock URL \url{https://CRAN.R-project.org/package=hdrcde}.
 \newblock R package.
 
 \bibitem[Kaplan and Pruim(2026)]{ggformula}
 D.~Kaplan and R.~Pruim.
-\newblock \emph{{ggformula}: Formula Interface to the Grammar of Graphics}, 2026.
+\newblock \emph{{ggformula}: Formula Interface to the Grammar of Graphics},
+  2026.
 \newblock URL \url{https://CRAN.R-project.org/package=ggformula}.
 \newblock R package version 1.0.1.
 
 \bibitem[Kaplan et~al.(2024)Kaplan, Pruim, and Horton]{mosaicCalc}
 D.~T. Kaplan, R.~Pruim, and N.~J. Horton.
-\newblock \emph{{mosaicCalc}: {R}-Language Based Calculus Operations for Teaching}, 2024.
+\newblock \emph{{mosaicCalc}: {R}-Language Based Calculus Operations for
+  Teaching}, 2024.
 \newblock URL \url{https://CRAN.R-project.org/package=mosaicCalc}.
 \newblock R package version 0.6.4.
 
 \bibitem[Kaplan and Meier(1958)]{kaplan1958nonparametric}
 E.~L. Kaplan and P.~Meier.
 \newblock Nonparametric estimation from incomplete observations.
-\newblock \emph{Journal of the American Statistical Association}, 53\penalty0 (282):\penalty0 457--481, 1958.
+\newblock \emph{Journal of the American Statistical Association}, 53\penalty0
+  (282):\penalty0 457--481, 1958.
 \newblock \doi{10.1080/01621459.1958.10501452}.
 
-\bibitem[Kassambara et~al.(2026)Kassambara, Kosinski, Biecek, and Scheipl]{survminer}
+\bibitem[Kassambara et~al.(2026)Kassambara, Kosinski, Biecek, and
+  Scheipl]{survminer}
 A.~Kassambara, M.~Kosinski, P.~Biecek, and F.~Scheipl.
 \newblock \emph{{survminer}: Drawing Survival Curves using {ggplot2}}, 2026.
 \newblock URL \url{https://CRAN.R-project.org/package=survminer}.
@@ -72,20 +81,25 @@ A.~Kassambara, M.~Kosinski, P.~Biecek, and F.~Scheipl.
 
 \bibitem[Kay(2024)]{kay2024ggdist}
 M.~Kay.
-\newblock {ggdist}: Visualizations of distributions and uncertainty in the grammar of graphics.
-\newblock \emph{IEEE Transactions on Visualization and Computer Graphics}, 30\penalty0 (1):\penalty0 983--993, 2024.
+\newblock {ggdist}: Visualizations of distributions and uncertainty in the
+  grammar of graphics.
+\newblock \emph{IEEE Transactions on Visualization and Computer Graphics},
+  30\penalty0 (1):\penalty0 983--993, 2024.
 \newblock \doi{10.1109/TVCG.2023.3327195}.
 
 \bibitem[Lilliefors(1967)]{lilliefors1967}
 H.~W. Lilliefors.
-\newblock On the {Kolmogorov-Smirnov} test for normality with mean and variance unknown.
-\newblock \emph{Journal of the American Statistical Association}, 62\penalty0 (318):\penalty0 399--402, 1967.
+\newblock On the {Kolmogorov-Smirnov} test for normality with mean and variance
+  unknown.
+\newblock \emph{Journal of the American Statistical Association}, 62\penalty0
+  (318):\penalty0 399--402, 1967.
 \newblock \doi{10.1080/01621459.1967.10482916}.
 
 \bibitem[Massart(1990)]{massart1990tight}
 P.~Massart.
 \newblock The tight constant in the {Dvoretzky--Kiefer--Wolfowitz} inequality.
-\newblock \emph{The Annals of Probability}, 18\penalty0 (3):\penalty0 1269--1283, 1990.
+\newblock \emph{The Annals of Probability}, 18\penalty0 (3):\penalty0
+  1269--1283, 1990.
 \newblock \doi{10.1214/aop/1176990746}.
 
 \bibitem[Michael(1983)]{michael1983stabilized}
@@ -97,7 +111,8 @@ J.~R. Michael.
 
 \bibitem[Nair(1984)]{nair1984confidence}
 V.~N. Nair.
-\newblock Confidence bands for survival functions with censored data: A comparative study.
+\newblock Confidence bands for survival functions with censored data: A
+  comparative study.
 \newblock \emph{Technometrics}, 26\penalty0 (3):\penalty0 265--275, 1984.
 \newblock \doi{10.1080/00401706.1984.10487964}.
 
@@ -121,17 +136,21 @@ T.~L. Pedersen.
 
 \bibitem[Pruim et~al.(2017)Pruim, Kaplan, and Horton]{pruim2017mosaic}
 R.~Pruim, D.~T. Kaplan, and N.~J. Horton.
-\newblock The mosaic package: Helping students to ``think with data'' using \proglang{R}.
+\newblock The mosaic package: Helping students to ``think with data'' using
+  \proglang{R}.
 \newblock \emph{The R Journal}, 9\penalty0 (1):\penalty0 77--102, 2017.
 \newblock \doi{10.32614/RJ-2017-024}.
 
 \bibitem[{\proglang{R} Core Team}(2026)]{R}
 {\proglang{R} Core Team}.
-\newblock \emph{\proglang{R}: A Language and Environment for Statistical Computing}.
-\newblock \proglang{R} Foundation for Statistical Computing, Vienna, Austria, 2026.
+\newblock \emph{\proglang{R}: A Language and Environment for Statistical
+  Computing}.
+\newblock \proglang{R} Foundation for Statistical Computing, Vienna, Austria,
+  2026.
 \newblock URL \url{https://www.R-project.org/}.
 
-\bibitem[Sjoberg et~al.(2025)Sjoberg, Baillie, Fruechtenicht, Haesendonckx, and Treis]{ggsurvfit}
+\bibitem[Sjoberg et~al.(2025)Sjoberg, Baillie, Fruechtenicht, Haesendonckx, and
+  Treis]{ggsurvfit}
 D.~D. Sjoberg, M.~Baillie, C.~Fruechtenicht, S.~Haesendonckx, and T.~Treis.
 \newblock \emph{{ggsurvfit}: Flexible Time-to-Event Figures}, 2025.
 \newblock URL \url{https://CRAN.R-project.org/package=ggsurvfit}.
@@ -146,7 +165,8 @@ D.~Turner, D.~Kahle, and R.~X. Sturdivant.
 \bibitem[Wickham(2010)]{wickham2010layered}
 H.~Wickham.
 \newblock A layered grammar of graphics.
-\newblock \emph{Journal of Computational and Graphical Statistics}, 19\penalty0 (1):\penalty0 3--28, 2010.
+\newblock \emph{Journal of Computational and Graphical Statistics}, 19\penalty0
+  (1):\penalty0 3--28, 2010.
 \newblock \doi{10.1198/jcgs.2009.07098}.
 
 \bibitem[Wickham(2016)]{wickham2016ggplot2}
@@ -156,7 +176,8 @@ H.~Wickham.
 \newblock ISBN 978-3-319-24277-4.
 \newblock URL \url{https://ggplot2-book.org/}.
 
-\bibitem[Wickham et~al.(2026)Wickham, Danenberg, Cs{\'a}rdi, and Eugster]{roxygen2}
+\bibitem[Wickham et~al.(2026)Wickham, Danenberg, Cs{\'a}rdi, and
+  Eugster]{roxygen2}
 H.~Wickham, P.~Danenberg, G.~Cs{\'a}rdi, and M.~Eugster.
 \newblock \emph{{roxygen2}: In-Line Documentation for {R}}, 2026.
 \newblock URL \url{https://CRAN.R-project.org/package=roxygen2}.

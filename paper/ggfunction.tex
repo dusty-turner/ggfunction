@@ -205,17 +205,13 @@ type, e.g.~supplying \texttt{hf\_fun} to \texttt{geom\_pdf()}.
 
 The continuous one-dimensional layers use the standard identities among
 distribution functions. If \(f\) is a density and \(F\) is the CDF, then
-\[
-  F(x) = \int_{-\infty}^{x} f(t)\,dt,\qquad
+\[F(x) = \int_{-\infty}^{x} f(t)\,dt,\qquad
   S(x) = 1-F(x),\qquad
-  Q(p) = F^{-1}(p).
-\]
+  Q(p) = F^{-1}(p).\]
 For survival and reliability displays, the hazard and cumulative hazard are
-\[
-  h(x) = \frac{f(x)}{S(x)},\qquad
+\[h(x) = \frac{f(x)}{S(x)},\qquad
   H(x) = -\log S(x),\qquad
-  S(x) = \exp\{-H(x)\}.
-\]
+  S(x) = \exp\{-H(x)\}.\]
 The package does not rederive these relationships for the reader each time a
 geom is used. Instead, it encodes them in conversion helpers that are shared by
 the distribution layers. This keeps the user-facing API small while making the
@@ -234,9 +230,12 @@ then 3. The CDF jumps from 0 to \(1/3\) at 1, to \(1/3+1/2\) at 2, and to 1 at
 shading is resolved. For discrete cumulative targets that cannot be hit exactly,
 the discrete layers---\texttt{geom\_pmf()} and the step geoms \texttt{geom\_cdf\_discrete()},
 \texttt{geom\_survival\_discrete()}, and \texttt{geom\_qf\_discrete()}---include the first
-support point whose cumulative mass reaches or exceeds the target; discrete
-HDR shading similarly uses the smallest containing set, including all support
-points tied at the cutoff mass.
+support point whose cumulative mass reaches or exceeds the target. Discrete
+HDR shading likewise uses a cutoff: it shades every support point whose mass
+is at least the cutoff, including all points tied at it. No set of support
+points with at least as much probability has fewer points, although ties can
+make the shaded set larger than the smallest set reaching the requested
+coverage.
 
 The bivariate probability layers have a narrower scope. \texttt{geom\_pdf\_2d()} draws
 theoretical bivariate densities as HDRs or rasters, and \texttt{geom\_pmf\_2d()} draws
@@ -471,10 +470,8 @@ For complete samples, \texttt{geom\_ecdf()} and \texttt{geom\_eqf()} draw empiri
 distribution and quantile functions. Their confidence bands use the
 Dvoretzky--Kiefer--Wolfowitz inequality with Massart's sharp constant
 \citep{massart1990tight}. For a fully specified distribution \(F\), the ECDF band
-\[
-  \hat F_n(x) \pm
-  \sqrt{\frac{\log(2/\alpha)}{2n}}
-\]
+\[\hat F_n(x) \pm
+  \sqrt{\frac{\log(2/\alpha)}{2n}}\]
 has simultaneous coverage at least \(1-\alpha\), clipped to \([0,1]\). Grouped
 ECDFs receive group-specific bands, as in Figure \ref{fig:ecdf-workflow}.
 The empirical quantile band is obtained by inverting these CDF limits. This
@@ -501,8 +498,8 @@ CDF. For exponential data, the cumulative hazard is linear, so departures from
 linearity are easier to see after transformation. The complete-data
 \texttt{geom\_echf()} layer applies the monotone transform
 \(H(x)=-\log\{1-F(x)\}\) to the ECDF and to the DKW limits. Where the upper DKW
-limit reaches 1, the transformed upper limit is infinite; the figure clips that
-edge for display. Figure \ref{fig:echf-complete} shows the same sample on the
+limit reaches 1, the transformed upper limit is infinite, and the band runs to
+the top of the panel there. Figure \ref{fig:echf-complete} shows the same sample on the
 ECDF and empirical cumulative-hazard scales.
 
 \begin{figure}
@@ -511,7 +508,7 @@ ECDF and empirical cumulative-hazard scales.
 
 }
 
-\caption{The same complete exponential sample shown as an ECDF and as an empirical cumulative hazard. The ECDF is curved under an exponential model, while the cumulative-hazard target is linear. The displayed ECHF upper band is clipped where the transformed upper DKW bound saturates.}\label{fig:echf-complete}
+\caption{The same complete exponential sample shown as an ECDF and as an empirical cumulative hazard. The ECDF is curved under an exponential model, while the cumulative-hazard target is linear. Where the transformed upper DKW bound is infinite, the ECHF band runs to the top of the panel.}\label{fig:echf-complete}
 \end{figure}
 
 Diagnostic layers use the same probability-scale argument. \texttt{geom\_ppplot()}
@@ -562,13 +559,9 @@ estimators are essential.
 At each distinct event time \(t_j\), let \(d_j\) denote the number of events and
 \(n_j\) the number at risk immediately before \(t_j\). The Kaplan--Meier estimator
 displayed by \texttt{geom\_ecdf\_km()} is
-\[
-  \hat S(t) = \prod_{t_j \le t} \left(1-\frac{d_j}{n_j}\right),
-\]
+\[\hat S(t) = \prod_{t_j \le t} \left(1-\frac{d_j}{n_j}\right),\]
 and the Nelson--Aalen estimator displayed by \texttt{geom\_echf\_na()} is
-\[
-  \hat H(t) = \sum_{t_j \le t} \frac{d_j}{n_j}.
-\]
+\[\hat H(t) = \sum_{t_j \le t} \frac{d_j}{n_j}.\]
 The package computes both from the same internal risk-set table. This shared
 tabulation keeps event counts, censoring counts, risk sets, and variance
 estimates consistent between the two censored-data layers.
@@ -591,10 +584,8 @@ anchor rather than a new interval. The point estimates likewise extend
 through trailing censoring, and all-censored groups draw \(\hat S \equiv 1\)
 over their observation window. The
 Nelson--Aalen intervals use the Nelson variance estimate
-\[
-  \widehat{\mathrm{Var}}\{\hat H(t)\} =
-  \sum_{t_j \le t} \frac{d_j}{n_j^2},
-\]
+\[\widehat{\mathrm{Var}}\{\hat H(t)\} =
+  \sum_{t_j \le t} \frac{d_j}{n_j^2},\]
 and a normal critical value at each time point. Its intervals are symmetric on
 the cumulative-hazard scale before the lower limit is clipped at zero. It is
 therefore pointwise, not simultaneous. The visual encodings intentionally

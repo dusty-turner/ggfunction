@@ -335,9 +335,12 @@ then 3. The CDF jumps from 0 to \(1/3\) at 1, to \(1/3+1/2\) at 2, and to 1 at
 shading is resolved. For discrete cumulative targets that cannot be hit exactly,
 the discrete layers---`geom_pmf()` and the step geoms `geom_cdf_discrete()`,
 `geom_survival_discrete()`, and `geom_qf_discrete()`---include the first
-support point whose cumulative mass reaches or exceeds the target; discrete
-HDR shading similarly uses the smallest containing set, including all support
-points tied at the cutoff mass.
+support point whose cumulative mass reaches or exceeds the target. Discrete
+HDR shading likewise uses a cutoff: it shades every support point whose mass
+is at least the cutoff, including all points tied at it. No set of support
+points with at least as much probability has fewer points, although ties can
+make the shaded set larger than the smallest set reaching the requested
+coverage.
 
 The bivariate probability layers have a narrower scope. `geom_pdf_2d()` draws
 theoretical bivariate densities as HDRs or rasters, and `geom_pmf_2d()` draws
@@ -650,11 +653,11 @@ CDF. For exponential data, the cumulative hazard is linear, so departures from
 linearity are easier to see after transformation. The complete-data
 `geom_echf()` layer applies the monotone transform
 \(H(x)=-\log\{1-F(x)\}\) to the ECDF and to the DKW limits. Where the upper DKW
-limit reaches 1, the transformed upper limit is infinite; the figure clips that
-edge for display. Figure \@ref(fig:echf-complete) shows the same sample on the
+limit reaches 1, the transformed upper limit is infinite, and the band runs to
+the top of the panel there. Figure \@ref(fig:echf-complete) shows the same sample on the
 ECDF and empirical cumulative-hazard scales.
 
-```{r echf-complete, fig.width=7, fig.height=3, out.width="95%", fig.cap="The same complete exponential sample shown as an ECDF and as an empirical cumulative hazard. The ECDF is curved under an exponential model, while the cumulative-hazard target is linear. The displayed ECHF upper band is clipped where the transformed upper DKW bound saturates."}
+```{r echf-complete, fig.width=7, fig.height=3, out.width="95%", fig.cap="The same complete exponential sample shown as an ECDF and as an empirical cumulative hazard. The ECDF is curved under an exponential model, while the cumulative-hazard target is linear. Where the transformed upper DKW bound is infinite, the ECHF band runs to the top of the panel."}
 set.seed(3104)
 haz_data <- data.frame(x = rexp(100, rate = 0.6))
 haz_xlim <- c(0, max(haz_data$x))
