@@ -1,5 +1,43 @@
 # ggfunction (development version)
 
+## Function contours traced by isobandf
+
+* `geom_function_2d_1d()` now contours a supplied function directly with
+  `isobandf::isolines_f()` (`type = "contour"`) and `isobandf::isobands_f()`
+  (`type = "contour_filled"`). ggplot2 still handles scales, aesthetics,
+  legends and drawing. ggfunction now imports isobandf and requires
+  R >= 4.1.0.
+* Function contours use the adaptive quadtree by default: a 17 x 17
+  discovery mesh refined to a 65 x 65 lattice near the requested levels
+  (`max_depth = 6`). A single explicit level such as `breaks = 0` costs a
+  few hundred evaluations instead of 2,500. **Supplying `n` keeps the
+  previous regular grid**; `method = "grid"` with no `n` reproduces the
+  previous 50 x 50 default.
+* New arguments `method` (any of isobandf's seven methods), `input` (the
+  calling convention: `"point"`, the default and previous convention, or
+  `"xy"`, `"scalar"` or `"data.frame"`) and `contour_args` (a named list of
+  method controls: `min_depth`, `max_depth`, `lipschitz`, `project_depth`,
+  `decider` and `refine`). Unknown, duplicated or inapplicable controls, and
+  invalid values, are rejected before `fun` is called. Using these
+  arguments on a raster or precomputed layer is an error.
+* Numeric `breaks` go straight to the backend. Automatic breaks (`bins`,
+  `binwidth`, or none) and break functions or formulas are computed from
+  the pooled range of each panel's initial mesh, whose samples are then
+  reused. If refinement finds values outside automatic breaks, the breaks
+  are recomputed once for the whole layer; remaining gaps produce one
+  warning.
+* Function contours keep ggplot2's contour data contract: numeric `level`
+  for lines; an ordered `level` factor with every interval (including
+  empty ones) for bands, plus `level_low`, `level_high`, `level_mid` and a
+  `subgroup` ring id that keeps holes with their shells. Interval labels
+  gain precision until close breaks print distinctly.
+* Under transformed scales, contours are sampled uniformly in panel
+  coordinates and `fun` is evaluated at the inverse-transformed location,
+  so contour lines are exact where they are drawn.
+* Empty or entirely non-finite contour layers return zero rows with one
+  warning; a fixed `colour` on contour lines no longer conflicts with the
+  default `colour = after_stat(level)` mapping.
+
 ## Correctness overhaul
 
 This release implements the July 2026 correctness review: a package-wide

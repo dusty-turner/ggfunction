@@ -35,11 +35,12 @@ Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)
 Depends:
-    R (>= 3.5.0),
+    R (>= 4.1.0),
     ggplot2 (>= 4.0.0)
 Imports:
     ggvfields,
     ggdensity,
+    isobandf,
     cli,
     rlang,
     grid,
@@ -47,6 +48,8 @@ Imports:
     stats
 URL: https://github.com/dusty-turner/ggfunction
 BugReports: https://github.com/dusty-turner/ggfunction/issues
+Remotes:
+    dkahle/isobandf@0eca2d959e2737532807ce5a2441acfbde7cf062
 Suggests:
     bench,
     knitr,

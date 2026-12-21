@@ -100,6 +100,71 @@ ggplot() +
   )
 ```
 
+#### Adaptive contours
+
+Contours of a function are traced by the
+[isobandf](https://github.com/dkahle/isobandf) package. By default its
+quadtree searches a 17 by 17 discovery mesh and refines only the cells that
+straddle a requested level, down to a 65 by 65 lattice. Numeric `breaks` go
+straight to the backend, so a single zero set is cheap:
+
+```{r}
+circle <- function(v) sum(v^2) - 0.5
+
+ggplot() +
+  geom_function_2d_1d(fun = circle, type = "contour", breaks = 0) +
+  coord_equal()
+```
+
+Supplying `n`, or `method = "grid"`, evaluates the regular grid used by
+earlier versions instead:
+
+```{r}
+ggplot() +
+  geom_function_2d_1d(fun = circle, type = "contour", breaks = 0, n = c(80, 60)) +
+  coord_equal()
+```
+
+Filled bands keep holes with their outer boundaries. Here the band
+$0.25 \le x^2 + y^2 < 0.64$ is an annulus. The function is vectorized, so
+`input = "xy"` lets each batch of locations be evaluated in one call:
+
+```{r}
+ggplot() +
+  geom_function_2d_1d(
+    fun = function(x, y) x^2 + y^2, input = "xy",
+    type = "contour_filled", breaks = c(0.25, 0.64)
+  ) +
+  coord_equal()
+```
+
+Two depths control the quadtree. `max_depth` sets how finely a contour is
+traced once it is found, and `min_depth` sets how fine the initial search is.
+A loop smaller than the discovery mesh can be missed entirely; this circle
+of radius 0.04 is invisible to the default search and appears once
+`min_depth` is raised from 4 to 5:
+
+```{r, warning = FALSE}
+blip <- function(v) sum((v - 1/16)^2) - 0.04^2
+
+ggplot() +
+  geom_function_2d_1d(fun = blip, type = "contour", breaks = 0) +
+  coord_equal(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  ggtitle("min_depth = 4 (default): no contour found")
+
+ggplot() +
+  geom_function_2d_1d(
+    fun = blip, type = "contour", breaks = 0,
+    contour_args = list(min_depth = 5)
+  ) +
+  coord_equal(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  ggtitle("min_depth = 5")
+```
+
+Raising `max_depth` (for example `contour_args = list(max_depth = 8)`) gives
+smoother paths for contours that were found, but does not by itself find
+components the discovery mesh misses.
+
 ### 2D to 2D: Vector Fields
 
 Visualize vector fields as short arrows at each grid point (the default, `type = "vector"`):

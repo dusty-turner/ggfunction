@@ -1,7 +1,9 @@
 #' Visualize a Scalar Field z = f(x, y)
 #'
 #' `geom_function_2d_1d` adds a layer that visualizes a scalar-valued function
-#' of two variables, \eqn{z = f(x, y)}, over a grid as a raster or contour plot.
+#' of two variables, \eqn{z = f(x, y)}, as a raster or contour plot. Rasters
+#' are evaluated on a regular grid. Contours of a supplied function are traced
+#' by the \pkg{isobandf} package, adaptively by default.
 #'
 #' @param mapping Aesthetic mappings, created using `aes()`. If `NULL`, defaults are used.
 #' @param data Optional data frame to override the default data source.
@@ -9,23 +11,88 @@
 #' @param geom Geom used for rendering. Defaults to `GeomFunction2d`.
 #' @param ... Other arguments passed to the layer, such as additional parameters.
 #' @param position Position adjustment for the layer. Defaults to `"identity"`.
-#' @param fun A function evaluated at each grid point. It takes a length-2
-#'   numeric vector `c(x, y)` and returns a single numeric value `z`.
-#' @param xlim Numeric vector of length 2 specifying the x-range of the grid. Required if `fun` is provided.
-#' @param ylim Numeric vector of length 2 specifying the y-range of the grid. Required if `fun` is provided.
-#' @param n Number of points in the grid along each axis. Defaults to `50` in `stat_function_2d_1d`.
-#' @param args A named list of additional arguments passed to `fun`.
+#' @param fun A function to evaluate. With the default `input = "point"` it
+#'   takes a length-2 numeric vector `c(x_eval = x, y_eval = y)` and returns a
+#'   single numeric value `z`. See `input` for the other calling conventions
+#'   of function contours.
+#' @param xlim Numeric vector of length 2 specifying the x-range of the domain
+#'   in data coordinates. Defaults to `c(-1, 1)` for a function-only layer.
+#' @param ylim Numeric vector of length 2 specifying the y-range of the domain
+#'   in data coordinates. Defaults to `c(-1, 1)` for a function-only layer.
+#' @param n Number of grid points along each axis: one number or `c(nx, ny)`.
+#'   Rasters use 50 when it is omitted. For function contours, supplying `n`
+#'   requests a regular grid (`method = "grid"`). Omit it to trace contours
+#'   with the adaptive quadtree. Defaults to `50` in `stat_function_2d_1d`.
+#' @param args A named list of additional arguments passed to `fun`. They are
+#'   never passed to the contouring backend, so names such as `n`, `method`
+#'   or `levels` are safe.
 #' @param type Character. Type of visualization: `"raster"` (default), `"contour"`, or `"contour_filled"`.
 #' @param raster_aes Character. Default raster aesthetic encoding. `"fill"`
 #'   (default) maps `after_stat(z)` to `fill`, preserving the usual fill scale
 #'   and legend. `"alpha"` uses a fixed dark gray fill and scales
 #'   `after_stat(z)` to literal 0--1 alpha values.
-#' @param bins Number of contour bins. Only used when `type` is `"contour"` or `"contour_filled"`.
+#' @param bins Number of contour bins. Overrides `binwidth`. Only used when
+#'   `type` is `"contour"` or `"contour_filled"`.
 #' @param binwidth Width of contour bins. Only used when `type` is `"contour"` or `"contour_filled"`.
-#' @param breaks Numeric vector of specific contour break values. Only used when `type` is `"contour"` or `"contour_filled"`.
+#' @param breaks Contour break values. Supply a numeric vector, or a function
+#'   (or formula) that takes the range of the sampled values and a bin width
+#'   and returns breaks. Only used when `type` is `"contour"` or
+#'   `"contour_filled"`. Numeric breaks are used as given, so `breaks = 0`
+#'   draws only the zero set. Filled contours need at least two increasing
+#'   breaks, and accept `-Inf` and `Inf` as outer endpoints.
+#' @param method For function contours, how \pkg{isobandf} samples `fun`:
+#'   `"quadtree"`, `"trace"`, `"grid"`, `"triangles"`, `"dual"`,
+#'   `"surface_nets"` or `"project"`. The default `NULL` selects
+#'   `"quadtree"`, or `"grid"` when `n` is supplied. See the "Function
+#'   contours" section and [isobandf::isolines_f()].
+#' @param input For function contours, how `fun` is called. `"point"`
+#'   (default) passes one length-2 vector `c(x_eval, y_eval)` per call.
+#'   `"scalar"` passes two numbers, as in `fun(x, y)`. `"xy"` passes two
+#'   vectors of locations, as in `fun(x, y)`, and expects one value per
+#'   location. `"data.frame"` passes one data frame with columns `x` and `y`.
+#'   `fun` is never called to guess its convention.
+#' @param contour_args For function contours, a named list of method controls
+#'   passed to \pkg{isobandf}. The controls are `min_depth` and `max_depth`
+#'   (adaptive methods), `lipschitz` (`"quadtree"`, `"dual"`,
+#'   `"surface_nets"` and `"project"`), `project_depth` (`"project"`),
+#'   `decider` (all except `"triangles"`) and `refine` (all methods).
+#'   Unknown, duplicated or inapplicable controls are rejected before `fun`
+#'   is called.
 #' @param na.rm Logical. Should missing values be removed? Defaults to `FALSE`.
 #' @param show.legend Logical. Should this layer be included in the legends? `NA` includes if aesthetics are mapped.
 #' @param inherit.aes If `FALSE`, overrides default aesthetics rather than combining them.
+#'
+#' @section Function contours:
+#' With `fun` and `type = "contour"` or `"contour_filled"`, the field is
+#' contoured directly by [isobandf::isolines_f()] or [isobandf::isobands_f()].
+#' ggplot2 still handles scales, aesthetics, legends and drawing.
+#'
+#' * **Sampling.** By default the quadtree searches a 17 by 17 discovery mesh
+#'   (`min_depth = 4`). It then refines cells that straddle a level down to
+#'   a 65 by 65 lattice (`max_depth = 6`), so evaluations concentrate near
+#'   the requested contours. For a finer path, use
+#'   `contour_args = list(max_depth = 8)`, which is \pkg{isobandf}'s
+#'   default. Supplying `n`, or `method = "grid"`, evaluates a regular grid
+#'   instead. The grid is 50 by 50 unless `n` says otherwise, as in earlier
+#'   versions.
+#' * **Discovery and resolution.** `min_depth` sets how fine the initial
+#'   search is, and `max_depth` sets how finely a discovered contour is
+#'   traced. A component smaller than the discovery mesh, such as a tiny
+#'   loop, can be missed entirely. Increase `min_depth` (up to `max_depth`)
+#'   to find small or closely spaced components. A Euclidean Lipschitz bound
+#'   (`lipschitz`) also makes the quadtree explore cells whose corners all
+#'   lie on one side of a level. The bound must hold for the function as it
+#'   is sampled in panel coordinates, that is, after any scale
+#'   transformation.
+#' * **Breaks.** Numeric `breaks` go straight to the backend without a range
+#'   estimate. Otherwise the initial mesh of every panel and group is
+#'   sampled first, and the breaks are computed from the pooled range as in
+#'   [ggplot2::geom_contour()]. Those samples are then reused. If
+#'   refinement finds values outside automatic breaks, the breaks are
+#'   recomputed once from the wider range.
+#' * **Coordinates.** Sampling is uniform in panel coordinates. `fun` is
+#'   evaluated at the inverse-transformed data-space location, so under a
+#'   transformed scale the contours are traced where they are drawn.
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -39,7 +106,9 @@
 #'   \item{`after_stat(level)`}{Contour level for `type = "contour"` or
 #'   `type = "contour_filled"`.}
 #'   \item{`after_stat(nlevel)`}{Contour level scaled to a maximum of 1.}
-#'   \item{`after_stat(piece)`}{Contour piece identifier.}
+#'   \item{`after_stat(piece)`}{Contour piece identifier within each group.}
+#'   \item{`after_stat(subgroup)`}{Ring identifier within each filled band,
+#'   which keeps holes with their outer boundaries.}
 #'   \item{`after_stat(level_low)`}{Lower boundary of each filled-contour band.}
 #'   \item{`after_stat(level_high)`}{Upper boundary of each filled-contour band.}
 #'   \item{`after_stat(level_mid)`}{Midpoint of each filled-contour band.}
@@ -75,10 +144,42 @@
 #'   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), n = 25, raster_aes = "alpha")
 #'
 #' ggplot() +
-#'   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), n = 25, type = "contour")
+#'   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), type = "contour")
 #'
 #' ggplot() +
-#'   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), n = 25, type = "contour_filled")
+#'   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), type = "contour_filled")
+#'
+#' # A single zero set, traced adaptively
+#' circle <- function(v) sum(v^2) - 0.5
+#' ggplot() +
+#'   geom_function_2d_1d(fun = circle, type = "contour", breaks = 0) +
+#'   coord_equal()
+#'
+#' # The earlier regular grid: supply n (or method = "grid")
+#' ggplot() +
+#'   geom_function_2d_1d(fun = circle, type = "contour", n = c(80, 60))
+#'
+#' # A vectorized field, and a filled annulus with a hole traced more finely
+#' ggplot() +
+#'   geom_function_2d_1d(
+#'     fun = function(x, y) x^2 + y^2, input = "xy",
+#'     type = "contour_filled", breaks = c(0.25, 0.64),
+#'     method = "quadtree", contour_args = list(max_depth = 8L)
+#'   ) +
+#'   coord_equal()
+#'
+#' # The default discovery mesh misses this small loop ...
+#' blip <- function(v) sum((v - 1/16)^2) - 0.04^2
+#' ggplot() +
+#'   geom_function_2d_1d(fun = blip, type = "contour", breaks = 0)
+#'
+#' # ... and a finer initial search finds it
+#' ggplot() +
+#'   geom_function_2d_1d(
+#'     fun = blip, type = "contour", breaks = 0,
+#'     contour_args = list(min_depth = 5)
+#'   ) +
+#'   coord_equal()
 #'
 #' # Sinusoidal combination of sine and cosine
 #' f_sin_cos <- function(v) {
@@ -176,11 +277,30 @@ geom_function_2d_1d <- function(mapping = NULL, data = NULL,
                                 bins = NULL,
                                 binwidth = NULL,
                                 breaks = NULL,
+                                method = NULL,
+                                input = "point",
+                                contour_args = list(),
                                 show.legend = TRUE,
                                 inherit.aes = TRUE) {
 
   validate_data_limits(xlim)
   validate_data_limits(ylim, arg = "ylim")
+
+  type <- match.arg(type, c("raster", "contour", "contour_filled"))
+  function_contour <- type != "raster" && !is.null(fun)
+  if (function_contour) {
+    # Validate everything that does not need `fun` now, before any sampling.
+    input <- function2d_check_input(input)
+    function2d_contour_settings(method, n, contour_args)
+    function2d_check_break_controls(
+      bins, binwidth, breaks, bands = type == "contour_filled"
+    )
+  } else {
+    function2d_reject_contour_options(
+      method, input, contour_args,
+      reason = if (type == "raster") "raster" else "precomputed"
+    )
+  }
 
   # A function-only layer (no data to inherit positions from) gets dummy data
   # to trigger compute_group() and the documented default panel-space domain
@@ -192,14 +312,16 @@ geom_function_2d_1d <- function(mapping = NULL, data = NULL,
     data <- data.frame(x = NA_real_, y = NA_real_)
   }
 
-  type <- match.arg(type, c("raster", "contour", "contour_filled"))
   raster_aes <- match.arg(raster_aes)
   dots <- list(...)
 
   if (type == "contour") {
     stat <- StatFunction2dContour
     geom <- ggplot2::GeomContour
-    if (is.null(mapping)) {
+    # Lines are coloured by level unless a colour is mapped or fixed.
+    if (any(c("colour", "color") %in% names(dots))) {
+      mapping <- mapping %||% aes()
+    } else if (is.null(mapping)) {
       mapping <- aes(colour = after_stat(level))
     } else if (is.null(mapping$colour)) {
       mapping <- modifyList(mapping, aes(colour = after_stat(level)))
@@ -246,6 +368,11 @@ geom_function_2d_1d <- function(mapping = NULL, data = NULL,
   )
   params <- c(params, dots)
 
+  if (function_contour) {
+    if (!is.null(method)) params$method <- method
+    params$input <- input
+    params$contour_args <- contour_args
+  }
   if (!is.null(bins)) params$bins <- bins
   if (!is.null(binwidth)) params$binwidth <- binwidth
   if (!is.null(breaks)) params$breaks <- breaks
@@ -403,48 +530,13 @@ GeomFunction2d <- ggplot2::ggproto(
   default_aes = ggplot2::aes(fill = "black", alpha = 1)
 )
 
-#' Generate per-panel, per-group scalar-field grids for contouring.
-#'
-#' Each (PANEL, group) combination present in the layer data receives its own
-#' scale-aware grid, so facets are populated independently and grouped layers
-#' are not collapsed. Grids are evenly spaced in panel coordinates and the
-#' function is evaluated at the inverse-transformed data-space image.
 #' @noRd
-function2d_contour_grids <- function(data, params, layout) {
-  n <- params$n %||% 50
-  args <- params$args %||% list()
-  fun <- params$fun
-  fun_injected <- function(v) rlang::inject(fun(v, !!!args))
-
-  keys <- unique(data[c("PANEL", "group")])
-  pieces <- lapply(seq_len(nrow(keys)), function(i) {
-    panel <- keys$PANEL[i]
-    scales <- layout$get_scales(panel)
-    sub <- data[data$PANEL == panel & data$group == keys$group[i], , drop = FALSE]
-
-    has_xy <- all(c("x", "y") %in% names(sub)) &&
-      any(is.finite(sub$x)) && any(is.finite(sub$y))
-    panel_xlim <- if (is.null(params$xlim) && has_xy) range(sub$x, na.rm = TRUE)
-    panel_ylim <- if (is.null(params$ylim) && has_xy) range(sub$y, na.rm = TRUE)
-
-    grid <- resolve_stat_grid_2d(
-      scales$x, scales$y, params$xlim, params$ylim, n,
-      default_panel_limits = c(-1, 1),
-      panel_xlim = panel_xlim, panel_ylim = panel_ylim
+contour_stat_setup_params <- function(parent, self, data, params, bands) {
+  if (is.null(params[["fun"]])) {
+    function2d_reject_contour_options(
+      params[["method"]], params[["input"]] %||% "point", params[["contour_args"]],
+      reason = "precomputed", call = NULL
     )
-    grid$z <- vectorize(fun_injected)(as.matrix(grid[, c("x_eval", "y_eval")]))
-    grid$x_eval <- NULL
-    grid$y_eval <- NULL
-    grid$PANEL <- panel
-    grid$group <- keys$group[i]
-    grid
-  })
-  do.call(rbind, pieces)
-}
-
-#' @noRd
-contour_stat_setup_params <- function(parent, self, data, params) {
-  if (is.null(params$fun)) {
     # Precomputed x/y/z data delegate to the parent contour stat.
     if (!all(c("x", "y", "z") %in% names(data))) {
       cli::cli_abort(
@@ -453,18 +545,29 @@ contour_stat_setup_params <- function(parent, self, data, params) {
     }
     return(ggproto_parent(parent, self)$setup_params(data, params))
   }
-  # z.range is computed in compute_layer, once the per-panel grids exist.
+  # Every setting is checked here, before `fun` is called.
+  params$input <- function2d_check_input(params[["input"]] %||% "point", call = NULL)
+  params$contour_settings <- function2d_contour_settings(
+    params[["method"]], params[["n"]], params[["contour_args"]], call = NULL
+  )
+  function2d_check_break_controls(
+    params[["bins"]], params[["binwidth"]], params[["breaks"]], bands = bands, call = NULL
+  )
   params$z.range <- NULL
   params
 }
 
 #' @noRd
-contour_stat_compute_layer <- function(parent, self, data, params, layout) {
-  if (!is.null(params$fun)) {
-    data <- function2d_contour_grids(data, params, layout)
-    params$z.range <- range(data$z, na.rm = TRUE, finite = TRUE)
+contour_stat_compute_layer <- function(parent, self, data, params, layout,
+                                       bands) {
+  if (is.null(params[["fun"]])) {
+    return(ggproto_parent(parent, self)$compute_layer(data, params, layout))
   }
-  ggproto_parent(parent, self)$compute_layer(data, params, layout)
+  # Function contours return finished vertex rows: a second pass through
+  # the parent stat would require gridded z values again.
+  function2d_contour_layer(
+    data, params, layout, bands = bands, dropped_aes = self$dropped_aes
+  )
 }
 
 #' @rdname geom_function_2d_1d
@@ -474,14 +577,21 @@ StatFunction2dContour <- ggproto(
   ggplot2::StatContour,
 
   required_aes = character(0),
-  extra_params = c("na.rm", "fun", "xlim", "ylim", "n", "args"),
+  extra_params = c(
+    "na.rm", "fun", "xlim", "ylim", "n", "args",
+    "method", "input", "contour_args"
+  ),
 
   setup_params = function(self, data, params) {
-    contour_stat_setup_params(ggplot2::StatContour, self, data, params)
+    contour_stat_setup_params(
+      ggplot2::StatContour, self, data, params, bands = FALSE
+    )
   },
 
   compute_layer = function(self, data, params, layout) {
-    contour_stat_compute_layer(ggplot2::StatContour, self, data, params, layout)
+    contour_stat_compute_layer(
+      ggplot2::StatContour, self, data, params, layout, bands = FALSE
+    )
   }
 )
 
@@ -492,15 +602,20 @@ StatFunction2dContourFilled <- ggproto(
   ggplot2::StatContourFilled,
 
   required_aes = character(0),
-  extra_params = c("na.rm", "fun", "xlim", "ylim", "n", "args"),
+  extra_params = c(
+    "na.rm", "fun", "xlim", "ylim", "n", "args",
+    "method", "input", "contour_args"
+  ),
 
   setup_params = function(self, data, params) {
-    contour_stat_setup_params(ggplot2::StatContourFilled, self, data, params)
+    contour_stat_setup_params(
+      ggplot2::StatContourFilled, self, data, params, bands = TRUE
+    )
   },
 
   compute_layer = function(self, data, params, layout) {
     contour_stat_compute_layer(
-      ggplot2::StatContourFilled, self, data, params, layout
+      ggplot2::StatContourFilled, self, data, params, layout, bands = TRUE
     )
   }
 )

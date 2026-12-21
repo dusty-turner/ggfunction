@@ -198,13 +198,15 @@ ggplot() +
 
 ### Scalar fields: `geom_function_2d_1d()`
 
-`geom_function_2d_1d()` evaluates a scalar field
-$f\colon \mathbb{R}^2 \to \mathbb{R}$ on an $n \times n$ grid over
-`xlim` $\times$ `ylim`. The function must accept a numeric vector of
-length 2 and return a scalar; extracting components with
-`x <- v[1]; y <- v[2]` is the recommended pattern. The example below
-renders $f(x,y) = \sin(2\pi x) + \sin(2\pi y)$ as a raster heatmap (the
-default `type`).
+`geom_function_2d_1d()` visualizes a scalar field
+$f\colon \mathbb{R}^2 \to \mathbb{R}$ over `xlim` $\times$ `ylim`.
+Rasters evaluate it on an $n \times n$ grid; contours are traced
+adaptively by [isobandf](https://github.com/dkahle/isobandf). The
+function must accept a numeric vector of length 2 and return a scalar;
+extracting components with `x <- v[1]; y <- v[2]` is the recommended
+pattern. The example below renders
+$f(x,y) = \sin(2\pi x) + \sin(2\pi y)$ as a raster heatmap (the default
+`type`).
 
 ``` r
 f <- function(v) {
@@ -256,6 +258,24 @@ ggplot() +
 ```
 
 <img src="man/figures/readme-2d-1d-filled-1.png" alt="" width="60%" />
+
+**Adaptive contours.** Contours of a function are traced by
+[isobandf](https://github.com/dkahle/isobandf)’s quadtree, which spends
+evaluations near the requested levels rather than on a uniform grid. A
+single numeric break goes straight to the backend, so a zero set costs a
+few hundred evaluations. Supplying `n` (or `method = "grid"`) keeps the
+earlier regular grid, and `contour_args` passes method controls such as
+`max_depth`.
+
+``` r
+circle <- function(v) sum(v^2) - 0.5
+
+ggplot() +
+  geom_function_2d_1d(fun = circle, type = "contour", breaks = 0) +
+  coord_equal()
+```
+
+<img src="man/figures/readme-2d-1d-zero-set-1.png" alt="" width="60%" />
 
 **Parameterized fields.** As with the other function geoms, extra
 parameters for `fun` are passed via `args`.

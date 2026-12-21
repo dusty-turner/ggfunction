@@ -85,6 +85,34 @@ p3 <- ggplot() +
 p1 + p2 + p3
 ```
 
+## Adaptive contours
+
+Function contours are traced by the quadtree in
+[isobandf](https://github.com/dkahle/isobandf), which concentrates
+evaluations near the requested levels. Below: a single zero set, a filled
+annulus whose hole stays open, and the level set $x^2 - y^3 = 0$ with its
+cusp at the origin, traced with a finer `max_depth`.
+
+```{r adaptive-contours, fig.width = 9, fig.height = 3}
+p1 <- ggplot() +
+  geom_function_2d_1d(fun = function(v) sum(v^2) - 0.5, type = "contour",
+                      breaks = 0, colour = "black") +
+  ggtitle("Zero set") + coord_equal()
+
+p2 <- ggplot() +
+  geom_function_2d_1d(fun = function(x, y) x^2 + y^2, input = "xy",
+                      type = "contour_filled", breaks = c(0.25, 0.64)) +
+  ggtitle("Annulus") + coord_equal() + theme(legend.position = "none")
+
+p3 <- ggplot() +
+  geom_function_2d_1d(fun = function(x, y) x^2 - y^3, input = "xy",
+                      type = "contour", breaks = 0, colour = "black",
+                      contour_args = list(max_depth = 8)) +
+  ggtitle("Cusp") + coord_equal()
+
+p1 + p2 + p3
+```
+
 ## Vector fields
 
 A rotation field rendered as arrows and as streamlines:

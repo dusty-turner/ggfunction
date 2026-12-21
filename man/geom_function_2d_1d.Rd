@@ -36,6 +36,9 @@ geom_function_2d_1d(
   bins = NULL,
   binwidth = NULL,
   breaks = NULL,
+  method = NULL,
+  input = "point",
+  contour_args = list(),
   show.legend = TRUE,
   inherit.aes = TRUE
 )
@@ -77,16 +80,25 @@ StatFunction2dContourFilled
 
 \item{position}{Position adjustment for the layer. Defaults to \code{"identity"}.}
 
-\item{fun}{A function evaluated at each grid point. It takes a length-2
-numeric vector \code{c(x, y)} and returns a single numeric value \code{z}.}
+\item{fun}{A function to evaluate. With the default \code{input = "point"} it
+takes a length-2 numeric vector \code{c(x_eval = x, y_eval = y)} and returns a
+single numeric value \code{z}. See \code{input} for the other calling conventions
+of function contours.}
 
-\item{xlim}{Numeric vector of length 2 specifying the x-range of the grid. Required if \code{fun} is provided.}
+\item{xlim}{Numeric vector of length 2 specifying the x-range of the domain
+in data coordinates. Defaults to \code{c(-1, 1)} for a function-only layer.}
 
-\item{ylim}{Numeric vector of length 2 specifying the y-range of the grid. Required if \code{fun} is provided.}
+\item{ylim}{Numeric vector of length 2 specifying the y-range of the domain
+in data coordinates. Defaults to \code{c(-1, 1)} for a function-only layer.}
 
-\item{n}{Number of points in the grid along each axis. Defaults to \code{50} in \code{stat_function_2d_1d}.}
+\item{n}{Number of grid points along each axis: one number or \code{c(nx, ny)}.
+Rasters use 50 when it is omitted. For function contours, supplying \code{n}
+requests a regular grid (\code{method = "grid"}). Omit it to trace contours
+with the adaptive quadtree. Defaults to \code{50} in \code{stat_function_2d_1d}.}
 
-\item{args}{A named list of additional arguments passed to \code{fun}.}
+\item{args}{A named list of additional arguments passed to \code{fun}. They are
+never passed to the contouring backend, so names such as \code{n}, \code{method}
+or \code{levels} are safe.}
 
 \item{type}{Character. Type of visualization: \code{"raster"} (default), \code{"contour"}, or \code{"contour_filled"}.}
 
@@ -95,11 +107,38 @@ numeric vector \code{c(x, y)} and returns a single numeric value \code{z}.}
 and legend. \code{"alpha"} uses a fixed dark gray fill and scales
 \code{after_stat(z)} to literal 0--1 alpha values.}
 
-\item{bins}{Number of contour bins. Only used when \code{type} is \code{"contour"} or \code{"contour_filled"}.}
+\item{bins}{Number of contour bins. Overrides \code{binwidth}. Only used when
+\code{type} is \code{"contour"} or \code{"contour_filled"}.}
 
 \item{binwidth}{Width of contour bins. Only used when \code{type} is \code{"contour"} or \code{"contour_filled"}.}
 
-\item{breaks}{Numeric vector of specific contour break values. Only used when \code{type} is \code{"contour"} or \code{"contour_filled"}.}
+\item{breaks}{Contour break values. Supply a numeric vector, or a function
+(or formula) that takes the range of the sampled values and a bin width
+and returns breaks. Only used when \code{type} is \code{"contour"} or
+\code{"contour_filled"}. Numeric breaks are used as given, so \code{breaks = 0}
+draws only the zero set. Filled contours need at least two increasing
+breaks, and accept \code{-Inf} and \code{Inf} as outer endpoints.}
+
+\item{method}{For function contours, how \pkg{isobandf} samples \code{fun}:
+\code{"quadtree"}, \code{"trace"}, \code{"grid"}, \code{"triangles"}, \code{"dual"},
+\code{"surface_nets"} or \code{"project"}. The default \code{NULL} selects
+\code{"quadtree"}, or \code{"grid"} when \code{n} is supplied. See the "Function
+contours" section and \code{\link[isobandf:isolines_f]{isobandf::isolines_f()}}.}
+
+\item{input}{For function contours, how \code{fun} is called. \code{"point"}
+(default) passes one length-2 vector \code{c(x_eval, y_eval)} per call.
+\code{"scalar"} passes two numbers, as in \code{fun(x, y)}. \code{"xy"} passes two
+vectors of locations, as in \code{fun(x, y)}, and expects one value per
+location. \code{"data.frame"} passes one data frame with columns \code{x} and \code{y}.
+\code{fun} is never called to guess its convention.}
+
+\item{contour_args}{For function contours, a named list of method controls
+passed to \pkg{isobandf}. The controls are \code{min_depth} and \code{max_depth}
+(adaptive methods), \code{lipschitz} (\code{"quadtree"}, \code{"dual"},
+\code{"surface_nets"} and \code{"project"}), \code{project_depth} (\code{"project"}),
+\code{decider} (all except \code{"triangles"}) and \code{refine} (all methods).
+Unknown, duplicated or inapplicable controls are rejected before \code{fun}
+is called.}
 
 \item{show.legend}{Logical. Should this layer be included in the legends? \code{NA} includes if aesthetics are mapped.}
 
@@ -112,8 +151,45 @@ A \code{ggplot2} layer.
 }
 \description{
 \code{geom_function_2d_1d} adds a layer that visualizes a scalar-valued function
-of two variables, \eqn{z = f(x, y)}, over a grid as a raster or contour plot.
+of two variables, \eqn{z = f(x, y)}, as a raster or contour plot. Rasters
+are evaluated on a regular grid. Contours of a supplied function are traced
+by the \pkg{isobandf} package, adaptively by default.
 }
+\section{Function contours}{
+
+With \code{fun} and \code{type = "contour"} or \code{"contour_filled"}, the field is
+contoured directly by \code{\link[isobandf:isolines_f]{isobandf::isolines_f()}} or \code{\link[isobandf:isobands_f]{isobandf::isobands_f()}}.
+ggplot2 still handles scales, aesthetics, legends and drawing.
+\itemize{
+\item \strong{Sampling.} By default the quadtree searches a 17 by 17 discovery mesh
+(\code{min_depth = 4}). It then refines cells that straddle a level down to
+a 65 by 65 lattice (\code{max_depth = 6}), so evaluations concentrate near
+the requested contours. For a finer path, use
+\code{contour_args = list(max_depth = 8)}, which is \pkg{isobandf}'s
+default. Supplying \code{n}, or \code{method = "grid"}, evaluates a regular grid
+instead. The grid is 50 by 50 unless \code{n} says otherwise, as in earlier
+versions.
+\item \strong{Discovery and resolution.} \code{min_depth} sets how fine the initial
+search is, and \code{max_depth} sets how finely a discovered contour is
+traced. A component smaller than the discovery mesh, such as a tiny
+loop, can be missed entirely. Increase \code{min_depth} (up to \code{max_depth})
+to find small or closely spaced components. A Euclidean Lipschitz bound
+(\code{lipschitz}) also makes the quadtree explore cells whose corners all
+lie on one side of a level. The bound must hold for the function as it
+is sampled in panel coordinates, that is, after any scale
+transformation.
+\item \strong{Breaks.} Numeric \code{breaks} go straight to the backend without a range
+estimate. Otherwise the initial mesh of every panel and group is
+sampled first, and the breaks are computed from the pooled range as in
+\code{\link[ggplot2:geom_contour]{ggplot2::geom_contour()}}. Those samples are then reused. If
+refinement finds values outside automatic breaks, the breaks are
+recomputed once from the wider range.
+\item \strong{Coordinates.} Sampling is uniform in panel coordinates. \code{fun} is
+evaluated at the inverse-transformed data-space location, so under a
+transformed scale the contours are traced where they are drawn.
+}
+}
+
 \section{Computed variables}{
 
 These are calculated by the \code{stat} part of the layer and can be accessed
@@ -127,7 +203,9 @@ scales it to literal alpha values when \code{raster_aes = "alpha"}.}
 \item{\code{after_stat(level)}}{Contour level for \code{type = "contour"} or
 \code{type = "contour_filled"}.}
 \item{\code{after_stat(nlevel)}}{Contour level scaled to a maximum of 1.}
-\item{\code{after_stat(piece)}}{Contour piece identifier.}
+\item{\code{after_stat(piece)}}{Contour piece identifier within each group.}
+\item{\code{after_stat(subgroup)}}{Ring identifier within each filled band,
+which keeps holes with their outer boundaries.}
 \item{\code{after_stat(level_low)}}{Lower boundary of each filled-contour band.}
 \item{\code{after_stat(level_high)}}{Upper boundary of each filled-contour band.}
 \item{\code{after_stat(level_mid)}}{Midpoint of each filled-contour band.}
@@ -162,10 +240,42 @@ ggplot() +
   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), n = 25, raster_aes = "alpha")
 
 ggplot() +
-  geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), n = 25, type = "contour")
+  geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), type = "contour")
 
 ggplot() +
-  geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), n = 25, type = "contour_filled")
+  geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), type = "contour_filled")
+
+# A single zero set, traced adaptively
+circle <- function(v) sum(v^2) - 0.5
+ggplot() +
+  geom_function_2d_1d(fun = circle, type = "contour", breaks = 0) +
+  coord_equal()
+
+# The earlier regular grid: supply n (or method = "grid")
+ggplot() +
+  geom_function_2d_1d(fun = circle, type = "contour", n = c(80, 60))
+
+# A vectorized field, and a filled annulus with a hole traced more finely
+ggplot() +
+  geom_function_2d_1d(
+    fun = function(x, y) x^2 + y^2, input = "xy",
+    type = "contour_filled", breaks = c(0.25, 0.64),
+    method = "quadtree", contour_args = list(max_depth = 8L)
+  ) +
+  coord_equal()
+
+# The default discovery mesh misses this small loop ...
+blip <- function(v) sum((v - 1/16)^2) - 0.04^2
+ggplot() +
+  geom_function_2d_1d(fun = blip, type = "contour", breaks = 0)
+
+# ... and a finer initial search finds it
+ggplot() +
+  geom_function_2d_1d(
+    fun = blip, type = "contour", breaks = 0,
+    contour_args = list(min_depth = 5)
+  ) +
+  coord_equal()
 
 # Sinusoidal combination of sine and cosine
 f_sin_cos <- function(v) {
