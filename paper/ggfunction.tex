@@ -401,6 +401,16 @@ For HDR displays, the analogous pattern is to compute over \texttt{hdr\_xlim} an
 the same principle in one or two dimensions: probability content belongs to the
 computation domain, while readability belongs to the display domain.
 
+Where a curve stops also tells the reader something, so all one-dimensional
+probability layers follow one rule: a curve or band runs to the edge of the
+panel unless what it shows ends before that. Quantile functions end at
+probabilities 0 and 1. A density or hazard that jumps at the end of its support
+ends there. A Nelson--Aalen curve ends at the last follow-up time, and so does a
+Kaplan--Meier curve that has not reached zero by then. An empirical cumulative
+hazard ends at the largest observation, from which on it is infinite. The only
+other reason for a curve to stop inside the panel is an \texttt{xlim} that covers a part
+of the axis.
+
 \begin{figure}
 
 {\centering \includegraphics[width=0.95\linewidth]{ggfunction_files/figure-latex/prob-shading-1} 
