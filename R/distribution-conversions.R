@@ -34,6 +34,11 @@ tag_distribution_route <- function(f, route, approximate = FALSE) {
 }
 
 #' Wrap a user function with a named argument list.
+#'
+#' A function that returns one number for many points, such as the constant
+#' hazard `function(x) 1`, is evaluated point by point. `integrate()` rejects
+#' such a function, and repeating the number would be wrong for a function that
+#' is not constant but was written for one point at a time.
 #' @noRd
 distribution_fun <- function(fun, args = list(), arg = "fun") {
   if (!is.function(fun)) {
@@ -42,7 +47,14 @@ distribution_fun <- function(fun, args = list(), arg = "fun") {
   args <- validate_named_args(args)
   force(fun)
   force(args)
-  function(x) do.call(fun, c(list(x), args))
+  evaluate <- function(x) do.call(fun, c(list(x), args))
+  function(x) {
+    value <- evaluate(x)
+    if (is.numeric(value) && length(value) == 1L && length(x) != 1L) {
+      value <- vapply(x, function(xi) as.numeric(evaluate(xi)), numeric(1))
+    }
+    value
+  }
 }
 
 #' Validate mutually exclusive distribution source arguments.

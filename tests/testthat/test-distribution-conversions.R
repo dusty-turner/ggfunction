@@ -144,3 +144,18 @@ test_that("invalid sources stay visible in what is derived from them", {
   expect_warning(chf(1:2), "greater than 1")
   expect_no_warning(chf(1:2))
 })
+
+test_that("functions that return one number for many points are evaluated point by point", {
+  one <- function(x) 1
+  expect_no_warning(chf <- as_chf_1d(hf_fun = one, hf_lower = 0)(c(0, 1, 2.5)))
+  expect_equal(chf, c(0, 1, 2.5))
+  expect_equal(as_survival_1d(hf_fun = one, hf_lower = 0)(c(0, 1, 2.5)), exp(-c(0, 1, 2.5)))
+  expect_equal(as_cdf_1d(pdf_fun = one, support = c(0, 1))(c(0, 0.3, 1)), c(0, 0.3, 1))
+  expect_equal(as_pdf_1d(fun = one)(c(0, 0.3, 1)), c(1, 1, 1))
+  # Written for one point at a time: repeating its value would be wrong.
+  scalar <- function(x) exp(-sum(x^2) / 2) / sqrt(2 * pi)
+  x <- c(-1, 0, 2)
+  expect_equal(as_pdf_1d(fun = scalar)(x), dnorm(x))
+  expect_equal(as_cdf_1d(pdf_fun = scalar)(x), pnorm(x), tolerance = 1e-7)
+  expect_equal(as_pdf_1d(fun = one)(numeric(0)), numeric(0))
+})
