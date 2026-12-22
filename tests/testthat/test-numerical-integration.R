@@ -37,6 +37,19 @@ test_that("mass is found wherever it lies", {
   }
 })
 
+test_that("round-off at a flat top does not count as modes", {
+  # Each extra mode adds about 70 pieces to every integral.
+  expect_length(locate_modes(dnorm, c(-Inf, Inf)), 1)
+  expect_length(locate_modes(function(x) dgamma(x, 3, 2), c(0, Inf)), 1)
+  expect_equal(
+    sort(locate_modes(function(x) dnorm(x, -2, 0.1) + dnorm(x, 40, 3), c(-Inf, Inf))),
+    c(-2, 40), tolerance = 1e-6
+  )
+  # Both edges of a plateau do, to within the spacing of the scan.
+  expect_equal(sort(locate_modes(function(x) dunif(x, 3, 5), c(-Inf, Inf))), c(3, 5),
+               tolerance = 0.02)
+})
+
 test_that("small upper tails keep their relative accuracy", {
   integral <- cumulative_integral(dnorm)
   x <- c(5, 10, 20, 30)

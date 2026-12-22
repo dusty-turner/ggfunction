@@ -68,10 +68,19 @@ locate_modes <- function(f, support, hint = NULL, max_modes = 25L) {
   left <- c(-Inf, y[-m])
   right <- c(y[-1], -Inf)
   peak <- which(y > 0 & y >= left & y >= right & (y > left | y > right))
-  peak <- peak[order(y[peak], decreasing = TRUE)]
-  peak <- peak[seq_len(min(length(peak), max_modes))]
+  # Round-off makes many tiny peaks where the function is flat, as at the top of
+  # every smooth mode. A real one either drops at once, like the edge of a
+  # plateau, or is separated from every higher one by lower ground.
+  clearly_lower <- y * (1 - 1e-6)
+  edge <- pmin(left, right) < clearly_lower
+  modes <- integer(0)
+  for (i in peak[order(y[peak], decreasing = TRUE)]) {
+    if (length(modes) == max_modes) break
+    dips <- vapply(modes, function(j) min(y[i:j]) < clearly_lower[i], logical(1))
+    if (edge[i] || all(dips)) modes <- c(modes, i)
+  }
 
-  vapply(peak, function(i) {
+  vapply(modes, function(i) {
     lo <- x[max(i - 1L, 1L)]
     hi <- x[min(i + 1L, m)]
     best <- x[i]
