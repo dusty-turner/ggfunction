@@ -205,13 +205,17 @@ type, e.g.~supplying \texttt{hf\_fun} to \texttt{geom\_pdf()}.
 
 The continuous one-dimensional layers use the standard identities among
 distribution functions. If \(f\) is a density and \(F\) is the CDF, then
-\[F(x) = \int_{-\infty}^{x} f(t)\,dt,\qquad
+\[
+F(x) = \int_{-\infty}^{x} f(t)\,dt,\qquad
   S(x) = 1-F(x),\qquad
-  Q(p) = F^{-1}(p).\]
+  Q(p) = F^{-1}(p).
+\]
 For survival and reliability displays, the hazard and cumulative hazard are
-\[h(x) = \frac{f(x)}{S(x)},\qquad
+\[
+h(x) = \frac{f(x)}{S(x)},\qquad
   H(x) = -\log S(x),\qquad
-  S(x) = \exp\{-H(x)\}.\]
+  S(x) = \exp\{-H(x)\}.
+\]
 The package does not rederive these relationships for the reader each time a
 geom is used. Instead, it encodes them in conversion helpers that are shared by
 the distribution layers. This keeps the user-facing API small while making the
@@ -408,14 +412,16 @@ computation domain, while readability belongs to the display domain.
 
 Highest density regions (HDRs) are threshold-based regions of largest density
 containing a requested probability. In one dimension, \pkg{ggfunction} computes
-an approximate threshold on a grid over \texttt{hdr\_xlim}, using \texttt{xlim} only as the
-fallback HDR computation interval when \texttt{hdr\_xlim} is omitted. In two dimensions,
+the density threshold numerically over \texttt{hdr\_xlim}, using \texttt{xlim} only as the
+fallback HDR computation interval when \texttt{hdr\_xlim} is omitted, and then locates
+the end points of the region by bisection. The region therefore does not depend
+on the display grid. In two dimensions,
 \texttt{geom\_pdf\_2d()} adapts the package's vector-argument density interface to
 \CRANpkg{ggdensity}'s \texttt{geom\_hdr\_fun()} and \texttt{geom\_hdr\_lines\_fun()} interfaces.
 \CRANpkg{ggdensity} uses its own \texttt{xlim}/\texttt{ylim} arguments as the functional HDR
 domain; \pkg{ggfunction} exposes \texttt{hdr\_xlim} and \texttt{hdr\_ylim} so users can choose a
 larger HDR computation domain while keeping the displayed \texttt{xlim}/\texttt{ylim} narrow.
-These HDRs are gridded approximations whose accuracy depends on the
+The bivariate HDRs are gridded approximations whose accuracy depends on the
 computational domain and grid resolution. For a narrower view after computing
 on a wider domain, users should compute over the larger \texttt{hdr\_xlim}/\texttt{hdr\_ylim}
 and use \texttt{coord\_cartesian()} for display.
@@ -426,7 +432,7 @@ and use \texttt{coord\_cartesian()} for display.
 
 }
 
-\caption{Approximate highest density regions. Left: a disconnected 80\% grid-based HDR for a bimodal univariate density. Right: bivariate normal HDRs delegated to ggdensity.}\label{fig:hdr-examples}
+\caption{Highest density regions. Left: a disconnected 80\% HDR for a bimodal univariate density. Right: gridded bivariate normal HDRs delegated to ggdensity.}\label{fig:hdr-examples}
 \end{figure}
 
 The bivariate PMF layer uses the same vector-argument convention as the
@@ -470,8 +476,10 @@ For complete samples, \texttt{geom\_ecdf()} and \texttt{geom\_eqf()} draw empiri
 distribution and quantile functions. Their confidence bands use the
 Dvoretzky--Kiefer--Wolfowitz inequality with Massart's sharp constant
 \citep{massart1990tight}. For a fully specified distribution \(F\), the ECDF band
-\[\hat F_n(x) \pm
-  \sqrt{\frac{\log(2/\alpha)}{2n}}\]
+\[
+\hat F_n(x) \pm
+  \sqrt{\frac{\log(2/\alpha)}{2n}}
+\]
 has simultaneous coverage at least \(1-\alpha\), clipped to \([0,1]\). Grouped
 ECDFs receive group-specific bands, as in Figure \ref{fig:ecdf-workflow}.
 The empirical quantile band is obtained by inverting these CDF limits. This
@@ -480,8 +488,9 @@ regions when \(p\pm\varepsilon\) reaches 0 or 1, which is a property of the DKW
 bound rather than a plotting artifact.
 
 The band drawn in Figure \ref{fig:ecdf-workflow} is the direct finite-sample
-DKW/Massart band. The package vignette \texttt{coverage-simulation} gives additional
-simulation checks across distributions, sample sizes, and replicate counts.
+DKW/Massart band. The package vignette \texttt{coverage-simulation} reports the
+simulated coverage of every band and interval in the package, measured on the
+output of the package's own stats.
 
 \begin{figure}
 
@@ -547,8 +556,9 @@ For right-censored data, \texttt{geom\_ecdf\_km()} computes the Kaplan--Meier
 product-limit estimator \citep{kaplan1958nonparametric} from observed times and an
 event indicator. It uses risk sets and displays censoring marks by default. Its
 confidence band uses Greenwood's variance estimator \citep{greenwood1926natural} and
-the equal-precision construction of Nair \citeyearpar{nair1984confidence}, which is
-simultaneous and asymptotic. The companion \texttt{geom\_echf\_na()} layer computes
+the equal-precision construction of Nair \citeyearpar{nair1984confidence} on the
+arcsine-square-root scale \citep{borgan1990note}, which is simultaneous and
+asymptotic. The companion \texttt{geom\_echf\_na()} layer computes
 the Nelson--Aalen cumulative hazard estimator \citep{nelson1972theory, aalen1978nonparametric} and uses the implemented pointwise normal confidence
 intervals. Figure \ref{fig:survival-workflow} shows the two estimators side
 by side.
@@ -559,33 +569,47 @@ estimators are essential.
 At each distinct event time \(t_j\), let \(d_j\) denote the number of events and
 \(n_j\) the number at risk immediately before \(t_j\). The Kaplan--Meier estimator
 displayed by \texttt{geom\_ecdf\_km()} is
-\[\hat S(t) = \prod_{t_j \le t} \left(1-\frac{d_j}{n_j}\right),\]
+\[
+\hat S(t) = \prod_{t_j \le t} \left(1-\frac{d_j}{n_j}\right),
+\]
 and the Nelson--Aalen estimator displayed by \texttt{geom\_echf\_na()} is
-\[\hat H(t) = \sum_{t_j \le t} \frac{d_j}{n_j}.\]
+\[
+\hat H(t) = \sum_{t_j \le t} \frac{d_j}{n_j}.
+\]
 The package computes both from the same internal risk-set table. This shared
 tabulation keeps event counts, censoring counts, risk sets, and variance
 estimates consistent between the two censored-data layers.
 
-The confidence displays intentionally differ. The Kaplan--Meier band uses
-Greenwood's variance estimate and an equal-precision critical value following
-Nair's construction. The displayed limits are additive on the survival scale,
-\(\hat S(t) \pm c_{\mathrm{EP}}\mathrm{se}\{\hat S(t)\}\), and are clipped to
-\([0,1]\). The critical value is computed from Greenwood-scale endpoints at the
-first and last valid event times, so the band is a simultaneous large-sample
-band over the displayed event-time range, not an exact finite-sample band.
-These default endpoints make the display a data-adaptive plug-in version of
-Nair's procedure; a prespecified equal-precision domain can be supplied
-through \texttt{ep\_range\ =\ c(a\_L,\ a\_U)}, from which the critical value is then
-computed. Event times where Greenwood's variance is undefined---notably a
-terminal event at which all remaining subjects fail---are excluded from the
-band rather than assigned a degenerate zero-width interval, and the last
-defined interval extends flat to the end of observed follow-up as a geometric
-anchor rather than a new interval. The point estimates likewise extend
+The confidence displays intentionally differ. The Kaplan--Meier band is
+simultaneous. With Greenwood's sum
+\(G(t) = \sum_{t_j \le t} d_j/\{n_j(n_j-d_j)\}\), its limits are
+\[
+\sin^2\left\{\sin^{-1}\sqrt{\hat S(t)} \pm
+  \frac{c_{\mathrm{EP}}}{2}
+  \sqrt{\frac{\hat S(t)\,G(t)}{1-\hat S(t)}}\right\},
+\]
+with the angle restricted to \([0, \pi/2]\), so they never leave \([0,1]\). The
+band runs from the first to the last event time at which
+\(a(t) = nG(t)/\{1+nG(t)\}\) lies between two endpoints \(a_L\) and \(a_U\), and
+the critical value \(c_{\mathrm{EP}}\) follows from Nair's construction for those
+endpoints. Without censoring \(a(t)\) is the proportion of the sample that has
+failed by \(t\). The endpoints are set in advance through
+\texttt{ep\_range\ =\ c(a\_L,\ a\_U)}, by default 0.05 and 0.95, so the band makes no
+statement about the extreme ends of the curve, where the variance estimate rests
+on few events or few subjects at risk. Event times where Greenwood's variance is
+undefined---notably a terminal event at which all remaining subjects fail---are
+never part of the band. It is a large-sample band, not an exact finite-sample
+band. In simulations with 10,000 samples per setting, exponential event times,
+and up to half of the observations censored, a nominal 95\% band contained the
+true curve in at least 95\% of the samples, up to simulation error, at every
+sample size tested, from 30 to 500. The point estimates extend
 through trailing censoring, and all-censored groups draw \(\hat S \equiv 1\)
 over their observation window. The
 Nelson--Aalen intervals use the Nelson variance estimate
-\[\widehat{\mathrm{Var}}\{\hat H(t)\} =
-  \sum_{t_j \le t} \frac{d_j}{n_j^2},\]
+\[
+\widehat{\mathrm{Var}}\{\hat H(t)\} =
+  \sum_{t_j \le t} \frac{d_j}{n_j^2},
+\]
 and a normal critical value at each time point. Its intervals are symmetric on
 the cumulative-hazard scale before the lower limit is clipped at zero. It is
 therefore pointwise, not simultaneous. The visual encodings intentionally
@@ -599,7 +623,7 @@ times. The examples use this distinction deliberately.
 
 }
 
-\caption{Censored-data summaries from the same simulated sample. The smooth orange curves show the generating Exp(0.45) survival and cumulative-hazard targets. Left: Kaplan--Meier survival with censor marks and a simultaneous Greenwood/Nair band. Right: Nelson--Aalen cumulative hazard with pointwise normal intervals.}\label{fig:survival-workflow}
+\caption{Censored-data summaries from the same simulated sample. The smooth orange curves show the generating Exp(0.45) survival and cumulative-hazard targets. Left: Kaplan--Meier survival with censor marks and a simultaneous equal-precision band. Right: Nelson--Aalen cumulative hazard with pointwise normal intervals.}\label{fig:survival-workflow}
 \end{figure}
 
 \section{Implementation, numerical behavior, and performance}\label{implementation-numerical-behavior-and-performance}
@@ -669,7 +693,10 @@ are:
 \begin{itemize}
 \tightlist
 \item
-  PDF to CDF: \texttt{stats::integrate()} over the declared support.
+  PDF to CDF: \texttt{stats::integrate()} over the declared support, applied piece by
+  piece. The support is split at points spaced geometrically around the modes
+  of the density, which are located first. A single call can step over a narrow
+  or distant peak and report an integral of zero.
 \item
   CDF to PDF: central finite differences with support-aware endpoint handling,
   implemented directly rather than through an external numerical-differentiation
@@ -677,7 +704,8 @@ are:
 \item
   CDF to quantile: bracketing and \texttt{stats::uniroot()}.
 \item
-  Quantile to CDF: \texttt{stats::approxfun()} interpolation on a probability grid.
+  Quantile to CDF: \texttt{stats::approxfun()} interpolation on a probability grid,
+  after a check that the quantile function increases.
 \item
   Survival to CDF or cumulative hazard: algebraic transformations.
 \item
@@ -686,7 +714,8 @@ are:
   deep in the tail, where forming \(f/(1-F)\) loses all precision once \(F\)
   rounds to 1.
 \item
-  Hazard to cumulative hazard: \texttt{stats::integrate()} from the hazard origin,
+  Hazard to cumulative hazard: the same piecewise integration from the hazard
+  origin,
   with exact endpoint values (\(H = \infty\), hence \(F = 1\) and \(S = 0\), at the
   upper support endpoint) rather than attempted divergent integrals.
 \item
@@ -723,8 +752,8 @@ outputs used here are in \texttt{inst/benchmarks/results/} and record the run da
 platform, \proglang{R} version, package versions, grid details, and benchmark
 iteration counts.
 
-The reported run (2026-07-29 19:28:09 CDT) was on
-Darwin 25.5.0 arm64 using
+The reported run (2026-12-22 12:34:52 CST) was on
+Darwin 25.6.0 arm64 using
 \proglang{R} 4.6.1 (2026-06-24),
 \pkg{ggfunction} 0.1.0,
 \CRANpkg{ggplot2} 4.0.3.9000,
@@ -742,17 +771,17 @@ grids used 401 x-values for the normal, exponential, Weibull, and beta checks,
 \hline
 Route & Distribution & Grid & Max error & Note\\
 \hline
-PDF $\to$ CDF & normal & 401 & 5.82e-07 & --\\
+PDF $\to$ CDF & normal & 401 & 3.33e-16 & --\\
 \hline
 CDF $\to$ PDF & normal & 401 & 1.29e-11 & finite differences\\
 \hline
-CDF $\to$ QF & normal & 199 & 3.49e-09 & adaptive uniroot\\
+CDF $\to$ QF & normal & 199 & 4.79e-13 & adaptive uniroot\\
 \hline
 HF $\to$ PDF & exponential & 401 & 0.00e+00 & support lower endpoint 0\\
 \hline
-HF $\to$ PDF & weibull & 401 & 5.90e-08 & support lower endpoint 0\\
+HF $\to$ PDF & weibull & 401 & 1.11e-16 & support lower endpoint 0\\
 \hline
-PDF $\to$ CDF & beta(2,5) & 401 & 3.33e-16 & finite support\\
+PDF $\to$ CDF & beta(2,5) & 401 & 2.78e-16 & finite support\\
 \hline
 PMF $\to$ CDF & binomial(20,0.35) & 21 & 5.55e-16 & --\\
 \hline
@@ -769,15 +798,15 @@ PMF $\to$ QF & binomial(20,0.35) & 199 & 0.00e+00 & --\\
 \hline
 Case & Domain & Median & Iterations\\
 \hline
-geom\_pdf(fun = dnorm) & 101 x values on [-4, 4] & 17.5ms & 10\\
+geom\_pdf(fun = dnorm) & 101 x values on [-4, 4] & 21.3ms & 10\\
 \hline
-geom\_pdf(cdf\_fun = pnorm) & 101 x values on [-4, 4] & 19.8ms & 10\\
+geom\_pdf(cdf\_fun = pnorm) & 101 x values on [-4, 4] & 20.4ms & 10\\
 \hline
-geom\_cdf(pdf\_fun = dnorm) & 101 x values on [-4, 4] & 22.2ms & 10\\
+geom\_cdf(pdf\_fun = dnorm) & 101 x values on [-4, 4] & 24.9ms & 10\\
 \hline
-geom\_function\_2d\_1d() & 80 x 80 grid on [-pi, pi]\textasciicircum{}2 & 64.7ms & 10\\
+geom\_function\_2d\_1d() & 80 x 80 grid on [-pi, pi]\textasciicircum{}2 & 64.8ms & 10\\
 \hline
-geom\_pdf\_2d(), ggdensity HDR & 60 x 60 grid on [-3, 3]\textasciicircum{}2 & 90.8ms & 10\\
+geom\_pdf\_2d(), ggdensity HDR & 60 x 60 grid on [-3, 3]\textasciicircum{}2 & 86.8ms & 10\\
 \hline
 \end{tabular}
 \end{table}
@@ -837,7 +866,7 @@ The checks are deliberately lightweight enough for interactive plotting. They
 do not prove that an arbitrary user-supplied function is a valid distribution
 function. In particular, they cannot rescue a discontinuous CDF from finite
 differencing artifacts, identify every singular hazard, or choose a universally
-appropriate HDR grid. The documentation and numerical-conversion vignette
+appropriate HDR domain. The documentation and numerical-conversion vignette
 therefore emphasize native distribution functions and explicit support
 declarations whenever accuracy matters.
 
@@ -873,17 +902,17 @@ focus on the region where the visual comparison matters.
 The same design also defines the limits. Functions are layer parameters, not
 aesthetics, so faceting over a data-frame column of function objects is not
 supported in the ordinary grammar-of-graphics sense. Numerical conversions are
-approximations and can fail for difficult distributions. HDRs are grid-based,
-so their thresholds depend on the computational domain and grid resolution.
+approximations and can fail for difficult distributions. HDR thresholds depend
+on the computational domain and, in two dimensions, on the grid resolution.
 Two-dimensional grids can become expensive at high resolution. Censored-data
 confidence displays have the validity described in the implementation:
-Kaplan--Meier uses the implemented simultaneous EP Greenwood/Nair band, while
+Kaplan--Meier uses a simultaneous equal-precision band over \texttt{ep\_range}, while
 Nelson--Aalen uses implemented pointwise normal intervals.
 
 There are also statistical limits that no plotting interface can remove.
 Probability shading is only as meaningful as the distribution supplied to the
 layer. A diagnostic band for a fully specified null model has a different
-interpretation from the same band drawn after fitting parameters. A gridded HDR
+interpretation from the same band drawn after fitting parameters. An HDR
 computed on too narrow a domain may have the wrong threshold. A survival curve
 with heavy censoring in the tail can have a visually wide confidence display
 because the risk set is small. The package tries to make these situations
