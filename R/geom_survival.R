@@ -229,7 +229,8 @@ StatSurvival <- ggproto("StatSurvival", Stat,
       hf_fun = hf_fun,
       hf_lower = hf_lower,
       args = args,
-      support = support
+      support = support,
+      hint = grid$eval
     )
     survival_raw <- fun_injected(grid$eval)
 
@@ -258,7 +259,8 @@ StatSurvival <- ggproto("StatSurvival", Stat,
       qf_injected <- as_qf_1d(
         fun = qf_fun, cdf_fun = cdf_fun, pdf_fun = pdf_fun,
         survival_fun = fun, hf_fun = hf_fun, hf_lower = hf_lower,
-        args = validate_named_args(args), support = support
+        args = validate_named_args(args), support = support,
+        hint = grid$eval
       )
       meta <- cdf_shading_meta(
         qf_injected,

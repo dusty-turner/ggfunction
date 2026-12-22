@@ -120,6 +120,20 @@ merge_input_mapping <- function(user_mapping, computed_mapping) {
   merged
 }
 
+#' Mapping of a layer that draws confidence limits.
+#'
+#' The band stats return `ymin` and `ymax` in panel space, and ggplot2 takes
+#' position columns straight from a stat. Mapping them again with
+#' `after_stat()` would make ggplot2 transform them back to data space and
+#' forward again. That round trip loses limits without a bound (`-Inf` has no
+#' square) and warns about lower limits of 0 on a log axis.
+#' @noRd
+band_input_mapping <- function(user_mapping) {
+  merged <- merge_input_mapping(user_mapping, aes())
+  keep <- unclass(merged)[setdiff(names(merged), c("ymin", "ymax"))]
+  structure(keep, class = "uneval")
+}
+
 #' @exportS3Method ggplot2::ggplot_add
 ggplot_add.ggfunction_default_labs <- function(object, plot, object_name) {
   if (is.null(plot$labels$x) && !is.null(object$x)) {
@@ -160,10 +174,10 @@ ggfunction_check_enabled <- function(check = TRUE) {
 }
 
 #' @noRd
-check_pdf_normalization <- function(f, lower, upper, tol = 1e-3) {
+check_pdf_normalization <- function(f, lower, upper, tol = 1e-3, hint = NULL) {
   if (!ggfunction_check_enabled()) return(invisible(NA_real_))
-  res <- try(integrate(f, lower, upper), silent = TRUE)
-  if (inherits(res, "try-error")) {
+  total <- cumulative_integral(f, c(lower, upper), hint)$total()
+  if (is.na(total)) {
     if (!is.finite(lower) || !is.finite(upper)) {
       cli::cli_alert(sprintf(
         "The provided function could not be confirmed; it integrates to an unknown value over the support [%g, %g]. Set `support` to the distribution's finite domain when appropriate.",
@@ -173,11 +187,14 @@ check_pdf_normalization <- function(f, lower, upper, tol = 1e-3) {
     }
     stop(sprintf("Error integrating the function over the range [%g, %g]. Please check your function definition.", lower, upper))
   }
-  if (abs(res$value - 1) > tol) {
+  if (abs(total - 1) > tol) {
     cli::cli_alert(sprintf("The provided function integrates to %.4f over the range [%g, %g], which is not equal to 1 within a tolerance of %.3f.",
-                           res$value, lower, upper, tol))
+                           total, lower, upper, tol))
+    if (total == 0) {
+      cli::cli_alert_info("No probability mass was found. Set `support` or `xlim` to an interval around it.")
+    }
   }
-  invisible(res$value)
+  invisible(total)
 }
 
 #' @noRd
@@ -205,32 +222,6 @@ check_cdf_normalization <- function(f, lower, upper, tol = 1e-2) {
                            lower, upper, vals[["lower"]], vals[["upper"]]))
   }
   invisible(vals)
-}
-
-#' @noRd
-check_pmf_normalization <- function(f, support, tol = 1e-3,
-                                    action = c("warn", "abort")) {
-  action <- match.arg(action)
-  if (!ggfunction_check_enabled()) return(invisible(NA_real_))
-  vals <- try(f(support), silent = TRUE)
-  if (inherits(vals, "try-error")) {
-    stop("Error evaluating the PMF over the provided support. Please check your function definition.")
-  }
-  total <- sum(vals)
-  if (abs(total - 1) > tol) {
-    msg <- sprintf(
-      "The provided function sums to %.4f over the support [%g, %g], which is not equal to 1 within a tolerance of %.3f.",
-      total, min(support), max(support), tol
-    )
-    if (identical(action, "abort")) {
-      cli::cli_abort(c(
-        msg,
-        "i" = "For PMF-derived cumulative discrete functions, provide the full computational support via {.arg support}; use {.arg xlim} only to limit the displayed range."
-      ))
-    }
-    cli::cli_alert(msg)
-  }
-  invisible(total)
 }
 
 #' Check normalization of precomputed probability masses.
@@ -269,6 +260,27 @@ discrete_support <- function(xlim = NULL, support = NULL, default = 0:10) {
     return(numeric(0))
   }
   seq.int(lo, hi)
+}
+
+#' Cumulative probability just below the first atom, F(x_1 - 1).
+#'
+#' `support` declares every atom, so nothing lies below its first one. Without
+#' it the atoms are the integers of a display window, which can start inside
+#' the distribution; `F` is then evaluated one integer earlier. A function
+#' that is not defined there, or that returns something other than a
+#' probability, is taken to start at the first atom.
+#'
+#' @param cdf Function returning cumulative probabilities.
+#' @param first The value of `cdf` at the first atom.
+#' @noRd
+discrete_cdf_below <- function(cdf, x_vals, first, support = NULL) {
+  if (!is.null(support) || length(x_vals) == 0L) return(0)
+  below <- tryCatch(
+    suppressWarnings(cdf(x_vals[1L] - 1)),
+    error = function(e) NA_real_
+  )
+  if (!is.numeric(below) || length(below) != 1L || !is.finite(below)) return(0)
+  min(max(below, 0), first)
 }
 
 #' Filter already-computed discrete rows to the displayed support range.
@@ -313,7 +325,7 @@ discrete_hdr_probs <- function(mass, shade_hdr) {
   assigned <- rep(label_out, n)
   actual   <- numeric(length(coverages))
   for (i in rev(seq_along(coverages))) {
-    k <- which(cumprob >= coverages[i])[1L]
+    k <- which(cumprob >= coverages[i] - prob_slack)[1L]
     if (is.na(k)) k <- n
     cutoff    <- mass[ord[k]]
     # Use a relative tolerance so masses that are mathematically tied but
@@ -473,86 +485,63 @@ check_chf_validity <- function(y_vals, tol = 1e-2) {
   invisible(y_vals)
 }
 
-#' Per-group lollipop shading membership for a discrete PMF.
+#' Slack for comparing a cumulative sum of masses with a target probability.
 #'
-#' Returns a logical vector marking which support points fall inside the
-#' requested `p` / `p_lower`-`p_upper` shading region. Computed per group (on a
-#' single group's masses), so the cumulative probabilities never cross group
-#' boundaries. The upper tail (`lower.tail = FALSE`) includes the crossing
-#' atom, mirroring the lower tail.
+#' Summing masses rounds: 0.1 + 0.7 is slightly less than 0.8 in double
+#' precision. Without slack, a target that a cumulative probability attains
+#' exactly can look unattained and pull in one atom too many. The slack is far
+#' above the round-off of any plausible sum and far below any drawn mass.
+#' @noRd
+prob_slack <- 1e-10
+
+#' Per-group shading membership for the atoms of a discrete distribution.
+#'
+#' Atom `i` carries mass `y[i]` and has cumulative probability `F(x_i)`. With
+#' `F(x_i-)` the cumulative probability just below it, the shaded sets are
+#'
+#' * lower tail: atoms up to the quantile `Q(p)`, that is `F(x_i-) < p`;
+#' * upper tail: the smallest set of top atoms with mass at least `p`, that is
+#'   `P(X > x_i) < p`;
+#' * interval: atoms from `Q(p_lower)` to `Q(p_upper)`.
+#'
+#' Each tail includes the atom at which it crosses `p`. `below` is the
+#' probability below the first atom, nonzero when a display window starts
+#' inside the support, and `total` is the probability of the whole
+#' distribution, which by default is what the atoms carry.
 #' @noRd
 pmf_shade_index <- function(y, p = NULL, lower.tail = TRUE,
                             p_lower = NULL, p_upper = NULL,
-                            shade_outside = FALSE) {
+                            shade_outside = FALSE,
+                            below = 0, total = NULL) {
   n <- length(y)
   if (n == 0L) return(logical(0))
-  cum <- cumsum(y)
+  cum <- below + cumsum(y)
+  prev <- c(below, cum[-n])
+  attained <- cum[n]
+  total <- total %||% attained
 
   # A request for a quantity the declared object does not possess warns
   # unconditionally: it is a mismatch between request and object, not an
   # object-validity diagnostic, so `check = FALSE` does not silence it.
-  total <- cum[n]
-  warn_unreached <- function(target) {
+  target <- c(p, p_upper, p_lower)
+  unreached <- target[target > attained + 1e-8]
+  if (length(unreached)) {
     cli::cli_warn(c(
-      sprintf("A shading probability of %.4g is not attainable: the declared support carries total mass %.4g.", target, total),
+      sprintf("A shading probability of %.4g is not attainable: the declared support carries total mass %.4g.", unreached[1L], attained),
       "i" = "Supply the full {.arg support} if the distribution is truncated."
     ))
   }
-  slack <- 1e-8
+
   if (!is.null(p_lower) && !is.null(p_upper)) {
-    if (p_upper > total + slack) {
-      warn_unreached(p_upper)
-    } else if (p_lower > total + slack) {
-      warn_unreached(p_lower)
-    }
-  } else if (!is.null(p) && p > total + slack) {
-    warn_unreached(p)
-  }
-  if (!is.null(p_lower) && !is.null(p_upper)) {
-    idx_lo <- which(cum >= p_lower)[1L]
-    if (is.na(idx_lo)) idx_lo <- n
-    idx_hi <- which(cum >= p_upper)[1L]
-    if (is.na(idx_hi)) idx_hi <- n
-    if (shade_outside) {
-      seq_len(n) < idx_lo | seq_len(n) > idx_hi
-    } else {
-      seq_len(n) >= idx_lo & seq_len(n) <= idx_hi
-    }
+    # The last atom stands in for a quantile that is never reached.
+    before <- cum < p_lower - prob_slack & seq_len(n) < n
+    after <- prev >= p_upper - prob_slack
+    if (shade_outside) before | after else !before & !after
   } else if (!is.null(p)) {
-    if (lower.tail) {
-      idx <- which(cum >= p)[1L]
-      if (is.na(idx)) idx <- n
-      seq_len(n) <= idx
-    } else {
-      # Smallest suffix whose tail mass is >= p, inclusive of the crossing
-      # atom, so the upper tail mirrors the lower tail.
-      idx <- which(cum > (1 - p))[1L]
-      if (is.na(idx)) idx <- n
-      seq_len(n) >= idx
-    }
+    if (lower.tail) prev < p - prob_slack else total - cum < p - prob_slack
   } else {
     rep(TRUE, n)
   }
-}
-
-#' @noRd
-build_step_polygon <- function(x, y) {
-  # Build step-function polygon vertices from (x, y) pairs.
-  # Each step goes: (x[i], y[i]) -> (x[i+1], y[i]) -> (x[i+1], y[i+1])
-  n <- length(x)
-  if (n < 2) return(data.frame(x = x, y = y))
-
-  px <- numeric(0)
-  py <- numeric(0)
-
-  for (i in seq_len(n - 1)) {
-    px <- c(px, x[i], x[i + 1])
-    py <- c(py, y[i], y[i])
-  }
-  px <- c(px, x[n])
-  py <- c(py, y[n])
-
-  data.frame(x = px, y = py)
 }
 
 #' @noRd
@@ -572,15 +561,39 @@ check_qf_sources <- function(fun, cdf_fun, pdf_fun, survival_fun,
 make_qf_function <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
                              survival_fun = NULL, hf_fun = NULL,
                              hf_lower = -Inf, args = NULL,
-                             support = c(-Inf, Inf)) {
+                             support = c(-Inf, Inf), hint = NULL) {
   args <- args %||% list()
   check_qf_sources(fun, cdf_fun, pdf_fun, survival_fun, hf_fun)
 
   as_qf_1d(
     fun = fun, cdf_fun = cdf_fun, pdf_fun = pdf_fun,
     survival_fun = survival_fun, hf_fun = hf_fun, args = args,
-    support = support, hf_lower = hf_lower
+    support = support, hf_lower = hf_lower, hint = hint
   )
+}
+
+#' @noRd
+validate_conf_level <- function(level) {
+  if (!is.numeric(level) || length(level) != 1L || !is.finite(level) ||
+      level <= 0 || level >= 1) {
+    cli::cli_abort(
+      "{.arg level} must be a single number strictly between 0 and 1, such as 0.95.",
+      call = NULL
+    )
+  }
+  invisible(level)
+}
+
+#' Half-width of the simultaneous DKW band.
+#'
+#' The Dvoretzky-Kiefer-Wolfowitz inequality with Massart's constant is
+#' `P(sup |F_n - F| > eps) <= 2 exp(-2 n eps^2)`. Setting the right side to
+#' `1 - level` and solving gives `eps`. Every ECDF, EQF, ECHF, PP, SP and QQ
+#' band in the package is built from this number.
+#' @noRd
+dkw_halfwidth <- function(n, level) {
+  validate_conf_level(level)
+  sqrt(log(2 / (1 - level)) / (2 * n))
 }
 
 #' @noRd
@@ -725,9 +738,16 @@ draw_discrete_step_group <- function(data, panel_params, coord,
   # own maximum follow-up rather than extending to the panel edge, and
   # anchors draw no jumps or endpoint circles.
   has_domain <- "domain_anchor" %in% names(data)
-  x_hi <- if (has_domain) max(data$x) else panel_params$x.range[2]
-  segs <- discrete_step_segments(data$x, data$y, y_prev,
-                                 c(panel_params$x.range[1], x_hi))
+  # Atoms arrive in data order. Under a reversed scale that runs from right
+  # to left, so the curve starts at the right panel edge.
+  reversed <- if ("x_reversed" %in% names(data)) {
+    data$x_reversed[1L]
+  } else {
+    n > 1L && data$x[1L] > data$x[n]
+  }
+  edges <- if (reversed) rev(panel_params$x.range) else panel_params$x.range
+  if (has_domain) edges[2L] <- data$x[n]
+  segs <- discrete_step_segments(data$x, data$y, y_prev, edges)
 
   data_hori <- data[segs$hori$piece, , drop = FALSE]
   data_hori$x <- segs$hori$x

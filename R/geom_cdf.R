@@ -194,7 +194,8 @@ check_cdf_sources <- function(fun, pdf_fun, survival_fun, qf_fun, hf_fun) {
 #' @noRd
 make_cdf_function <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
                               qf_fun = NULL, hf_fun = NULL, hf_lower = -Inf,
-                              args = NULL, support = c(-Inf, Inf)) {
+                              args = NULL, support = c(-Inf, Inf),
+                              hint = NULL) {
   args <- args %||% list()
   as_cdf_1d(
     fun = fun,
@@ -204,7 +205,8 @@ make_cdf_function <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
     hf_fun = hf_fun,
     hf_lower = hf_lower,
     args = args,
-    support = support
+    support = support,
+    hint = hint
   )
 }
 
@@ -313,7 +315,7 @@ StatCDF <- ggproto("StatCDF", Stat,
     grid <- resolve_stat_grid_1d(scales$x, xlim, support = support, n = n)
     fun_injected <- make_cdf_function(
       fun, pdf_fun, survival_fun, qf_fun, hf_fun,
-      hf_lower = hf_lower, args = args, support = support
+      hf_lower = hf_lower, args = args, support = support, hint = grid$eval
     )
 
     cdf_raw <- fun_injected(grid$eval)
@@ -345,7 +347,7 @@ StatCDF <- ggproto("StatCDF", Stat,
       qf_injected <- make_qf_function(
         cdf_fun = fun, pdf_fun = pdf_fun, survival_fun = survival_fun,
         fun = qf_fun, hf_fun = hf_fun, hf_lower = hf_lower,
-        args = args, support = support
+        args = args, support = support, hint = grid$eval
       )
       meta <- cdf_shading_meta(
         qf_injected,
@@ -402,7 +404,8 @@ GeomCDF <- ggproto("GeomCDF", GeomArea,
       # Panel-coverage regrid only; no checks and no quantile solving.
       fun_injected <- make_cdf_function(
         fun, pdf_fun, survival_fun, qf_fun, hf_fun,
-        hf_lower = hf_lower, args = args, support = support
+        hf_lower = hf_lower, args = args, support = support,
+        hint = range(data$x_eval)
       )
       data <- cdf_panel_data(data, panel_params, fun_injected, n)
     }

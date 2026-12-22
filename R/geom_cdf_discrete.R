@@ -203,6 +203,10 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
     }
 
     x_vals <- discrete_support(xlim = xlim, support = support)
+    # `below` is F just below the first atom. `total` is the mass of the whole
+    # distribution: 1 for a CDF, and the sum of the masses for a PMF.
+    below <- 0
+    total <- 1
 
     if (!is.null(fun)) {
       fun_injected <- function(x) rlang::inject(fun(x, !!!args))
@@ -212,7 +216,8 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
       if (ggfunction_check_enabled(check)) {
         invisible(check_discrete_cdf(cdf_vals, source = "fun"))
       }
-      pmf_vals <- diff(c(0, cdf_vals))
+      below <- discrete_cdf_below(fun_injected, x_vals, cdf_vals[1L], support)
+      pmf_vals <- diff(c(below, cdf_vals))
     } else if (!is.null(pmf_fun)) {
       # Evaluated and structurally validated exactly once; the
       # cumulative route requires unit total mass over the declared support.
@@ -220,6 +225,7 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
         pmf_fun, x_vals, args = args, arg = "pmf_fun", check = check
       )
       cdf_vals <- cumsum(pmf_vals)
+      total <- NULL
     } else {
       surv_injected <- function(x) rlang::inject(survival_fun(x, !!!args))
       surv_vals <- validate_discrete_survival(
@@ -229,13 +235,16 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
       if (ggfunction_check_enabled(check)) {
         invisible(check_discrete_cdf(cdf_vals, source = "survival_fun"))
       }
-      pmf_vals <- diff(c(0, cdf_vals))
+      below <- discrete_cdf_below(
+        function(x) 1 - surv_injected(x), x_vals, cdf_vals[1L], support
+      )
+      pmf_vals <- diff(c(below, cdf_vals))
     }
 
     # Retain true predecessor values before any xlim filtering, so a
     # narrowed display window starts its first step at F of the preceding
     # support point rather than resetting to zero.
-    cdf_prev <- c(0, cdf_vals[-length(cdf_vals)])
+    cdf_prev <- c(below, cdf_vals[-length(cdf_vals)])[seq_along(cdf_vals)]
 
     out <- data.frame(
       x = scale_forward(scales$x, x_vals),
@@ -244,7 +253,8 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
       p = cdf_vals,
       cdf = cdf_vals,
       cdf_prev = cdf_prev,
-      y_prev = scale_forward(scales$y, cdf_prev)
+      y_prev = scale_forward(scales$y, cdf_prev),
+      x_reversed = rep(scale_orientation(scales$x, x_vals) < 0, length(x_vals))
     )
     # Shading membership is computed on the full support, before any xlim
     # filtering, so cumulative probabilities are not distorted by the display
@@ -252,7 +262,7 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
     out$in_shade <- pmf_shade_index(
       pmf_vals, p = p, lower.tail = lower.tail,
       p_lower = p_lower, p_upper = p_upper,
-      shade_outside = shade_outside
+      shade_outside = shade_outside, below = below, total = total
     )
     # Probability endpoints for scale training; transform-invalid
     # endpoints are retained as metadata only.

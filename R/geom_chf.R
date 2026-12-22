@@ -191,7 +191,8 @@ StatCHF <- ggproto("StatCHF", Stat,
       qf_fun = qf_fun,
       hf_lower = hf_lower,
       args = args,
-      support = support
+      support = support,
+      hint = grid$eval
     )
     cumhazard_raw <- fun_injected(grid$eval)
 

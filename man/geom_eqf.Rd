@@ -177,10 +177,13 @@ band limits when \code{conf_int = TRUE}.}
 
 \section{Aesthetics}{
 
-\code{geom_eqf()} requires the following aesthetic:
+\code{geom_eqf()} requires one of the following aesthetics:
 \describe{
-\item{\code{x}}{Observed sample values.}
+\item{\code{sample}}{Observed sample values.}
+\item{\code{x}}{The same, as an alternative to \code{sample}.}
 }
+The x axis of the plot shows probabilities, not the data. Use \code{sample} when
+that axis is transformed or has limits, because an \code{x} mapping is subject to both.
 It also understands \code{alpha}, \code{colour}/\code{color}, \code{fill}, \code{group}, \code{linetype},
 \code{linewidth}, \code{shape}, \code{size}, and \code{stroke}.
 }

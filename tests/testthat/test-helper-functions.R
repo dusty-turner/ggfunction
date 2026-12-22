@@ -20,27 +20,13 @@ test_that("check_pdf_normalization warns for invalid PDF", {
   expect_message(check_pdf_normalization(bad_fun, 0, 1, tol = 1e-3))
 })
 
-test_that("check_pmf_normalization passes for valid PMF", {
-  pmf <- function(x) dbinom(x, size = 10, prob = 0.5)
-  expect_silent(check_pmf_normalization(pmf, support = 0:10, tol = 1e-2))
-})
-
 test_that("normalization checks honor ggfunction.check option", {
   old_options <- options(ggfunction.check = FALSE)
   on.exit(options(old_options), add = TRUE)
 
   expect_silent(check_pdf_normalization(function(x) rep(0.5, length(x)), 0, 1))
   expect_silent(check_cdf_normalization(function(x) x / 10, 0, 5))
-  expect_silent(check_pmf_normalization(function(x) rep(0.5, length(x)), support = 0:5))
-})
-
-test_that("build_step_polygon creates correct step vertices", {
-  result <- build_step_polygon(c(0, 1, 2), c(0.2, 0.5, 1.0))
-  expect_s3_class(result, "data.frame")
-  expect_true(nrow(result) > 3)
-  # First y should match first input y
-
-  expect_equal(result$y[1], 0.2)
+  expect_silent(check_pmf_mass_normalization(rep(0.5, 6)))
 })
 
 test_that("vectorize works on simple function", {
@@ -83,26 +69,9 @@ test_that("%||% returns b when a is NULL", {
   expect_equal(NULL %||% 2, 2)
 })
 
-test_that("check_pmf_normalization warns for invalid PMF", {
-  bad_pmf <- function(x) rep(0.5, length(x))
-  expect_message(check_pmf_normalization(bad_pmf, support = 0:5, tol = 1e-3))
-})
-
-test_that("check_pmf_normalization errors when function fails", {
-  bad_fun <- function(x) stop("broken")
-  expect_error(check_pmf_normalization(bad_fun, support = 0:5))
-})
-
 test_that("check_pdf_normalization errors when integration fails", {
   bad_fun <- function(x) stop("broken")
   expect_error(check_pdf_normalization(bad_fun, 0, 1))
-})
-
-test_that("build_step_polygon handles n=1", {
-  result <- build_step_polygon(1, 0.5)
-  expect_equal(nrow(result), 1)
-  expect_equal(result$x, 1)
-  expect_equal(result$y, 0.5)
 })
 
 # --- Numerical conversion helpers ---

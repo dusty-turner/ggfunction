@@ -225,121 +225,36 @@ geom_ppplot <- function(
     stroke = NULL,
     color = NULL
 ) {
-
-  validate_ppoints_offset(a)
-
-  # PP/SP confidence bands are continuous-null procedures: a band
-  # request requires an explicit declaration, and a discrete null cannot
-  # request a band. The point diagnostic itself needs no declaration.
-  if (!is.null(null_type)) {
-    null_type <- match.arg(null_type, c("continuous", "discrete"))
-  }
   if (isTRUE(conf_int)) {
-    if (is.null(null_type)) {
-      cli::cli_abort(c(
-        "PP/SP confidence bands assume a continuous null distribution; declare {.arg null_type}.",
-        "i" = 'Use {.code null_type = "continuous"} to keep the band, or {.code conf_int = FALSE} for the point diagnostic alone.'
-      ))
-    }
-    if (identical(null_type, "discrete")) {
-      cli::cli_abort(c(
-        "PP/SP confidence bands are continuous-null procedures and are invalid for a discrete null.",
-        "i" = "Use {.code conf_int = FALSE}; the point diagnostic remains interpretable for discrete nulls."
-      ))
-    }
-  }
-  point_aes_params <- normalise_colour_params(list(...))
-  has_fixed_colour <- "colour" %in% names(point_aes_params) || !is.null(color)
-
-  default_mapping <- aes(y = after_stat(y))
-  point_stat <- stat
-  if (!has_fixed_colour) {
-    if (inherits(stat, "ggproto")) {
-      point_stat <- ggplot2::ggproto(
-        NULL, stat,
-        default_aes = aes(colour = after_stat(sample))
-      )
-    } else {
-      default_mapping <- modifyList(default_mapping, aes(colour = after_stat(sample)))
-    }
-  }
-  if (is.null(mapping)) {
-    mapping <- default_mapping
-  } else {
-    mapping <- modifyList(default_mapping, mapping)
+    require_continuous_null(null_type)
+  } else if (!is.null(null_type)) {
+    match.arg(null_type, c("continuous", "discrete"))
   }
 
-  point_params <- list(
-    fun = fun,
-    pdf_fun = pdf_fun,
-    survival_fun = survival_fun,
-    qf_fun = qf_fun,
-    hf_fun = hf_fun,
-    hf_lower = hf_lower,
-    args = args,
-    a = a,
-    na.rm = na.rm
-  )
-  if (!is.null(shape)) point_params$shape <- shape
-  if (!is.null(size)) point_params$size <- size
-  if (!is.null(stroke)) point_params$stroke <- stroke
-  point_params <- c(point_params, point_aes_params)
-  if (!is.null(color)) point_params$colour <- color
-
-  main_layer <- diagnostic_layer(
-    data = data,
-    mapping = mapping,
-    stat = point_stat,
-    geom = GeomPoint,
-    position = position,
-    show.legend = show.legend,
+  diagnostic_plot_layers(
+    mapping = mapping, data = data, stat = stat, position = position,
+    dots = list(...), na.rm = na.rm, show.legend = show.legend,
     inherit.aes = inherit.aes,
-    params = point_params
+    source = list(
+      fun = fun, pdf_fun = pdf_fun, survival_fun = survival_fun,
+      qf_fun = qf_fun, hf_fun = hf_fun, hf_lower = hf_lower, args = args
+    ),
+    conf_int = conf_int, level = level, conf_alpha = conf_alpha,
+    band_n = band_n, a = a,
+    identity_line = identity_line, line_color = line_color,
+    line_linetype = line_linetype, line_linewidth = line_linewidth,
+    shape = shape, size = size, stroke = stroke, color = color,
+    colour_mapping = aes(colour = after_stat(sample)),
+    band_stat = StatPPPlotBand,
+    band_geom = GeomRibbon,
+    band_mapping = NULL,
+    band_source = FALSE,
+    labels = c(
+      x = "Theoretical probabilities",
+      y = "Observed probabilities",
+      colour = "x"
+    )
   )
-
-  layers <- list()
-
-  if (conf_int) {
-    layers <- c(layers, list(layer(
-      data = data,
-      mapping = merge_input_mapping(
-        mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-      ),
-      stat = StatPPPlotBand,
-      geom = GeomRibbon,
-      position = position,
-      show.legend = FALSE,
-      inherit.aes = inherit.aes,
-      params = list(
-        na.rm = na.rm,
-        level = level,
-        band_n = band_n,
-        a = a,
-        fill = "grey60",
-        linewidth = 0,
-        alpha = conf_alpha
-      )
-    )))
-  }
-
-  if (identity_line) {
-    layers <- c(layers, list(ggplot2::geom_abline(
-      slope = 1,
-      intercept = 0,
-      colour = line_color,
-      linetype = line_linetype,
-      linewidth = line_linewidth,
-      show.legend = FALSE
-    )))
-  }
-
-  layers <- c(layers, list(main_layer))
-
-  c(layers, list(default_labs_component(
-    x = "Theoretical probabilities",
-    y = "Observed probabilities",
-    colour = if (has_fixed_colour) NULL else "x"
-  )))
 }
 
 #' @rdname geom_ppplot
@@ -375,121 +290,36 @@ geom_spplot <- function(
     stroke = NULL,
     color = NULL
 ) {
-
-  validate_ppoints_offset(a)
-
-  # PP/SP confidence bands are continuous-null procedures: a band
-  # request requires an explicit declaration, and a discrete null cannot
-  # request a band. The point diagnostic itself needs no declaration.
-  if (!is.null(null_type)) {
-    null_type <- match.arg(null_type, c("continuous", "discrete"))
-  }
   if (isTRUE(conf_int)) {
-    if (is.null(null_type)) {
-      cli::cli_abort(c(
-        "PP/SP confidence bands assume a continuous null distribution; declare {.arg null_type}.",
-        "i" = 'Use {.code null_type = "continuous"} to keep the band, or {.code conf_int = FALSE} for the point diagnostic alone.'
-      ))
-    }
-    if (identical(null_type, "discrete")) {
-      cli::cli_abort(c(
-        "PP/SP confidence bands are continuous-null procedures and are invalid for a discrete null.",
-        "i" = "Use {.code conf_int = FALSE}; the point diagnostic remains interpretable for discrete nulls."
-      ))
-    }
-  }
-  point_aes_params <- normalise_colour_params(list(...))
-  has_fixed_colour <- "colour" %in% names(point_aes_params) || !is.null(color)
-
-  default_mapping <- aes(y = after_stat(y))
-  point_stat <- stat
-  if (!has_fixed_colour) {
-    if (inherits(stat, "ggproto")) {
-      point_stat <- ggplot2::ggproto(
-        NULL, stat,
-        default_aes = aes(colour = after_stat(sample))
-      )
-    } else {
-      default_mapping <- modifyList(default_mapping, aes(colour = after_stat(sample)))
-    }
-  }
-  if (is.null(mapping)) {
-    mapping <- default_mapping
-  } else {
-    mapping <- modifyList(default_mapping, mapping)
+    require_continuous_null(null_type)
+  } else if (!is.null(null_type)) {
+    match.arg(null_type, c("continuous", "discrete"))
   }
 
-  point_params <- list(
-    fun = fun,
-    pdf_fun = pdf_fun,
-    survival_fun = survival_fun,
-    qf_fun = qf_fun,
-    hf_fun = hf_fun,
-    hf_lower = hf_lower,
-    args = args,
-    a = a,
-    na.rm = na.rm
-  )
-  if (!is.null(shape)) point_params$shape <- shape
-  if (!is.null(size)) point_params$size <- size
-  if (!is.null(stroke)) point_params$stroke <- stroke
-  point_params <- c(point_params, point_aes_params)
-  if (!is.null(color)) point_params$colour <- color
-
-  main_layer <- diagnostic_layer(
-    data = data,
-    mapping = mapping,
-    stat = point_stat,
-    geom = GeomPoint,
-    position = position,
-    show.legend = show.legend,
+  diagnostic_plot_layers(
+    mapping = mapping, data = data, stat = stat, position = position,
+    dots = list(...), na.rm = na.rm, show.legend = show.legend,
     inherit.aes = inherit.aes,
-    params = point_params
+    source = list(
+      fun = fun, pdf_fun = pdf_fun, survival_fun = survival_fun,
+      qf_fun = qf_fun, hf_fun = hf_fun, hf_lower = hf_lower, args = args
+    ),
+    conf_int = conf_int, level = level, conf_alpha = conf_alpha,
+    band_n = band_n, a = a,
+    identity_line = identity_line, line_color = line_color,
+    line_linetype = line_linetype, line_linewidth = line_linewidth,
+    shape = shape, size = size, stroke = stroke, color = color,
+    colour_mapping = aes(colour = after_stat(sample)),
+    band_stat = StatSPPlotBand,
+    band_geom = GeomRibbon,
+    band_mapping = NULL,
+    band_source = FALSE,
+    labels = c(
+      x = "Stabilized theoretical probabilities",
+      y = "Stabilized observed probabilities",
+      colour = "x"
+    )
   )
-
-  layers <- list()
-
-  if (conf_int) {
-    layers <- c(layers, list(layer(
-      data = data,
-      mapping = merge_input_mapping(
-        mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-      ),
-      stat = StatSPPlotBand,
-      geom = GeomRibbon,
-      position = position,
-      show.legend = FALSE,
-      inherit.aes = inherit.aes,
-      params = list(
-        na.rm = na.rm,
-        level = level,
-        band_n = band_n,
-        a = a,
-        fill = "grey60",
-        linewidth = 0,
-        alpha = conf_alpha
-      )
-    )))
-  }
-
-  if (identity_line) {
-    layers <- c(layers, list(ggplot2::geom_abline(
-      slope = 1,
-      intercept = 0,
-      colour = line_color,
-      linetype = line_linetype,
-      linewidth = line_linewidth,
-      show.legend = FALSE
-    )))
-  }
-
-  layers <- c(layers, list(main_layer))
-
-  c(layers, list(default_labs_component(
-    x = "Stabilized theoretical probabilities",
-    y = "Stabilized observed probabilities",
-    colour = if (has_fixed_colour) NULL else "x"
-  )))
 }
 
 #' @rdname geom_ppplot
@@ -524,80 +354,121 @@ geom_qqplot <- function(
     stroke = NULL,
     color = NULL
 ) {
-  validate_ppoints_offset(a)
+  diagnostic_plot_layers(
+    mapping = mapping, data = data, stat = stat, position = position,
+    dots = list(...), na.rm = na.rm, show.legend = show.legend,
+    inherit.aes = inherit.aes,
+    source = list(
+      fun = fun, cdf_fun = cdf_fun, pdf_fun = pdf_fun,
+      survival_fun = survival_fun, hf_fun = hf_fun, hf_lower = hf_lower,
+      args = args
+    ),
+    conf_int = conf_int, level = level, conf_alpha = conf_alpha,
+    band_n = band_n, a = a,
+    identity_line = identity_line, line_color = line_color,
+    line_linetype = line_linetype, line_linewidth = line_linewidth,
+    shape = shape, size = size, stroke = stroke, color = color,
+    colour_mapping = aes(colour = after_stat(p)),
+    band_stat = StatQQPlotBandUnscaled,
+    band_geom = GeomQQPlotRibbon,
+    band_mapping = aes(
+      qq_x = after_stat(qq_x),
+      qq_ymin = after_stat(qq_ymin),
+      qq_ymax = after_stat(qq_ymax)
+    ),
+    band_source = TRUE,
+    labels = c(
+      x = "Theoretical quantiles",
+      y = "Observed quantiles",
+      colour = "p"
+    )
+  )
+}
 
-  point_aes_params <- normalise_colour_params(list(...))
+#' Require a declared continuous null distribution for a PP or SP band.
+#'
+#' The band rests on the probability integral transform, which gives uniform
+#' variables only when the null distribution is continuous.
+#' @noRd
+require_continuous_null <- function(null_type) {
+  if (is.null(null_type)) {
+    cli::cli_abort(c(
+      "PP/SP confidence bands assume a continuous null distribution; declare {.arg null_type}.",
+      "i" = 'Use {.code null_type = "continuous"} to keep the band, or {.code conf_int = FALSE} for the point diagnostic alone.'
+    ))
+  }
+  null_type <- match.arg(null_type, c("continuous", "discrete"))
+  if (null_type == "discrete") {
+    cli::cli_abort(c(
+      "PP/SP confidence bands are continuous-null procedures and are invalid for a discrete null.",
+      "i" = "Use {.code conf_int = FALSE}; the point diagnostic remains interpretable for discrete nulls."
+    ))
+  }
+  invisible(null_type)
+}
+
+#' Shared constructor of the PP, SP and QQ plots.
+#'
+#' The three plots have the same layers: a band, an identity line, and the
+#' order-statistic points. They differ in their stats, in the calculated
+#' variable that colours the points (`colour_mapping`), and in their labels.
+#' `source` holds the arguments that define the null distribution. The points
+#' always need it; the band needs it only on the quantile scale
+#' (`band_source`), because PP and SP bands do not depend on the null.
+#' `band_mapping` names the output of a band stat that is not in the standard
+#' columns `ymin` and `ymax`.
+#' @noRd
+diagnostic_plot_layers <- function(
+    mapping, data, stat, position, dots, na.rm, show.legend, inherit.aes,
+    source, conf_int, level, conf_alpha, band_n, a,
+    identity_line, line_color, line_linetype, line_linewidth,
+    shape, size, stroke, color,
+    colour_mapping, band_stat, band_geom, band_mapping, band_source, labels
+) {
+  validate_ppoints_offset(a)
+  if (conf_int) validate_conf_level(level)
+
+  point_aes_params <- normalise_colour_params(dots)
   has_fixed_colour <- "colour" %in% names(point_aes_params) || !is.null(color)
 
   default_mapping <- aes(y = after_stat(y))
   point_stat <- stat
   if (!has_fixed_colour) {
     if (inherits(stat, "ggproto")) {
-      point_stat <- ggplot2::ggproto(
-        NULL, stat,
-        default_aes = aes(colour = after_stat(p))
-      )
+      point_stat <- ggplot2::ggproto(NULL, stat, default_aes = colour_mapping)
     } else {
-      default_mapping <- modifyList(default_mapping, aes(colour = after_stat(p)))
+      default_mapping <- modifyList(default_mapping, colour_mapping)
     }
   }
-  if (is.null(mapping)) {
-    mapping <- default_mapping
+  mapping <- if (is.null(mapping)) {
+    default_mapping
   } else {
-    mapping <- modifyList(default_mapping, mapping)
+    modifyList(default_mapping, mapping)
   }
 
-  point_params <- list(
-    fun = fun,
-    cdf_fun = cdf_fun,
-    pdf_fun = pdf_fun,
-    survival_fun = survival_fun,
-    hf_fun = hf_fun,
-    hf_lower = hf_lower,
-    args = args,
-    a = a,
-    na.rm = na.rm
-  )
-  if (!is.null(shape)) point_params$shape <- shape
-  if (!is.null(size)) point_params$size <- size
-  if (!is.null(stroke)) point_params$stroke <- stroke
+  point_params <- c(source, list(a = a, na.rm = na.rm))
+  point_params$shape <- shape
+  point_params$size <- size
+  point_params$stroke <- stroke
   point_params <- c(point_params, point_aes_params)
   if (!is.null(color)) point_params$colour <- color
-
-  main_layer <- diagnostic_layer(
-    data = data,
-    mapping = mapping,
-    stat = point_stat,
-    geom = GeomPoint,
-    position = position,
-    show.legend = show.legend,
-    inherit.aes = inherit.aes,
-    params = point_params
-  )
 
   layers <- list()
 
   if (conf_int) {
     layers <- c(layers, list(layer(
       data = data,
-      mapping = merge_input_mapping(mapping, aes(
-        qq_x = after_stat(qq_x),
-        qq_ymin = after_stat(qq_ymin),
-        qq_ymax = after_stat(qq_ymax)
-      )),
-      stat = StatQQPlotBandUnscaled,
-      geom = GeomQQPlotRibbon,
+      mapping = if (is.null(band_mapping)) {
+        band_input_mapping(mapping)
+      } else {
+        merge_input_mapping(mapping, band_mapping)
+      },
+      stat = band_stat,
+      geom = band_geom,
       position = position,
       show.legend = FALSE,
       inherit.aes = inherit.aes,
-      params = list(
-        fun = fun,
-        cdf_fun = cdf_fun,
-        pdf_fun = pdf_fun,
-        survival_fun = survival_fun,
-        hf_fun = hf_fun,
-        hf_lower = hf_lower,
-        args = args,
+      params = c(if (band_source) source, list(
         na.rm = na.rm,
         level = level,
         band_n = band_n,
@@ -605,7 +476,7 @@ geom_qqplot <- function(
         fill = "grey60",
         linewidth = 0,
         alpha = conf_alpha
-      )
+      ))
     )))
   }
 
@@ -620,13 +491,24 @@ geom_qqplot <- function(
     )))
   }
 
-  layers <- c(layers, list(main_layer))
-
-  c(layers, list(default_labs_component(
-    x = "Theoretical quantiles",
-    y = "Observed quantiles",
-    colour = if (has_fixed_colour) NULL else "p"
-  )))
+  c(
+    layers,
+    list(diagnostic_layer(
+      data = data,
+      mapping = mapping,
+      stat = point_stat,
+      geom = GeomPoint,
+      position = position,
+      show.legend = show.legend,
+      inherit.aes = inherit.aes,
+      params = point_params
+    )),
+    list(default_labs_component(
+      x = labels[["x"]],
+      y = labels[["y"]],
+      colour = if (has_fixed_colour) NULL else labels[["colour"]]
+    ))
+  )
 }
 
 #' @rdname geom_ppplot
@@ -640,7 +522,7 @@ StatPPPlot <- ggproto("StatPPPlot", Stat,
                            na.rm = FALSE) {
     check_cdf_sources(fun, pdf_fun, survival_fun, qf_fun, hf_fun)
 
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
     if (nrow(ord) == 0L) return(data.frame())
 
     cdf_fun <- make_cdf_function(
@@ -650,7 +532,8 @@ StatPPPlot <- ggproto("StatPPPlot", Stat,
       qf_fun = qf_fun,
       hf_fun = hf_fun,
       hf_lower = hf_lower,
-      args = args
+      args = args,
+      hint = ord$sample
     )
     observed <- cdf_fun(ord$sample)
 
@@ -676,11 +559,11 @@ StatPPPlotBand <- ggproto("StatPPPlotBand", Stat,
 
   compute_group = function(data, scales, na.rm = FALSE, level = 0.95,
                            band_n = 501, a = 1 / 2) {
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
     if (nrow(ord) == 0L) return(data.frame())
 
     n <- ord$n[1L]
-    eps <- sqrt(log(2 / (1 - level)) / (2 * n))
+    eps <- dkw_halfwidth(n, level)
     p_grid <- seq(0, 1, length.out = validate_ppqq_band_n(band_n))
 
     data.frame(
@@ -704,7 +587,7 @@ StatSPPlot <- ggproto("StatSPPlot", Stat,
                            na.rm = FALSE) {
     check_cdf_sources(fun, pdf_fun, survival_fun, qf_fun, hf_fun)
 
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
     if (nrow(ord) == 0L) return(data.frame())
 
     cdf_fun <- make_cdf_function(
@@ -714,7 +597,8 @@ StatSPPlot <- ggproto("StatSPPlot", Stat,
       qf_fun = qf_fun,
       hf_fun = hf_fun,
       hf_lower = hf_lower,
-      args = args
+      args = args,
+      hint = ord$sample
     )
     observed_p <- cdf_fun(ord$sample)
     theoretical <- sp_transform(ord$p)
@@ -740,11 +624,11 @@ StatSPPlotBand <- ggproto("StatSPPlotBand", Stat,
 
   compute_group = function(data, scales, na.rm = FALSE, level = 0.95,
                            band_n = 501, a = 1 / 2) {
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
     if (nrow(ord) == 0L) return(data.frame())
 
     n <- ord$n[1L]
-    eps <- sqrt(log(2 / (1 - level)) / (2 * n))
+    eps <- dkw_halfwidth(n, level)
     p_grid <- seq(0, 1, length.out = validate_ppqq_band_n(band_n))
 
     data.frame(
@@ -766,6 +650,9 @@ StatQQPlot <- ggproto("StatQQPlot", Stat,
                            pdf_fun = NULL, survival_fun = NULL, hf_fun = NULL,
                            hf_lower = -Inf, args = NULL, a = 1 / 2,
                            na.rm = FALSE) {
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
+    if (nrow(ord) == 0L) return(data.frame())
+
     qf_fun <- make_qf_function(
       fun = fun,
       cdf_fun = cdf_fun,
@@ -773,11 +660,9 @@ StatQQPlot <- ggproto("StatQQPlot", Stat,
       survival_fun = survival_fun,
       hf_fun = hf_fun,
       hf_lower = hf_lower,
-      args = args
+      args = args,
+      hint = ord$sample
     )
-
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
-    if (nrow(ord) == 0L) return(data.frame())
 
     theoretical <- qf_fun(ord$p)
 
@@ -805,6 +690,9 @@ StatQQPlotBand <- ggproto("StatQQPlotBand", Stat,
                            pdf_fun = NULL, survival_fun = NULL, hf_fun = NULL,
                            hf_lower = -Inf, args = NULL, na.rm = FALSE,
                            level = 0.95, band_n = 501, a = 1 / 2) {
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
+    if (nrow(ord) == 0L) return(data.frame())
+
     qf_fun <- make_qf_function(
       fun = fun,
       cdf_fun = cdf_fun,
@@ -812,11 +700,9 @@ StatQQPlotBand <- ggproto("StatQQPlotBand", Stat,
       survival_fun = survival_fun,
       hf_fun = hf_fun,
       hf_lower = hf_lower,
-      args = args
+      args = args,
+      hint = ord$sample
     )
-
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
-    if (nrow(ord) == 0L) return(data.frame())
 
     band <- compute_qqplot_band(ord, qf_fun, level = level, band_n = band_n)
 
@@ -839,6 +725,9 @@ StatQQPlotBandUnscaled <- ggproto("StatQQPlotBandUnscaled", Stat,
                            pdf_fun = NULL, survival_fun = NULL, hf_fun = NULL,
                            hf_lower = -Inf, args = NULL, na.rm = FALSE,
                            level = 0.95, band_n = 501, a = 1 / 2) {
+    ord <- order_stat_sample(raw_sample(data, scales), na.rm = na.rm, a = a)
+    if (nrow(ord) == 0L) return(data.frame())
+
     qf_fun <- make_qf_function(
       fun = fun,
       cdf_fun = cdf_fun,
@@ -846,11 +735,9 @@ StatQQPlotBandUnscaled <- ggproto("StatQQPlotBandUnscaled", Stat,
       survival_fun = survival_fun,
       hf_fun = hf_fun,
       hf_lower = hf_lower,
-      args = args
+      args = args,
+      hint = ord$sample
     )
-
-    ord <- order_stat_sample(data$sample %||% data$x, na.rm = na.rm, a = a)
-    if (nrow(ord) == 0L) return(data.frame())
 
     band <- compute_qqplot_band(ord, qf_fun, level = level, band_n = band_n)
     # qq_* are non-position aesthetics consumed directly by the ribbon at
@@ -904,7 +791,7 @@ GeomQQPlotRibbon <- ggproto("GeomQQPlotRibbon", Geom,
 #' @noRd
 compute_qqplot_band <- function(ord, qf_fun, level = 0.95, band_n = 501) {
   n <- ord$n[1L]
-  eps <- sqrt(log(2 / (1 - level)) / (2 * n))
+  eps <- dkw_halfwidth(n, level)
   band_n <- validate_ppqq_band_n(band_n)
   p_grid <- seq(
     min(ord$p) / 2,

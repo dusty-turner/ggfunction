@@ -86,54 +86,94 @@ resolve_hf_lower <- function(hf_lower = -Inf, support = c(-Inf, Inf)) {
   }
 }
 
-#' Convert a PDF function to a CDF function by numerical integration.
+#' Warn once per derived function when an integral does not converge.
 #' @noRd
-pdf_to_cdf <- function(pdf_fun, lower = -Inf, support = NULL) {
-  support <- validate_support_1d(support %||% c(lower, Inf))
-  lower <- support[1]
-  upper_support <- support[2]
+integration_failure_warner <- function(what, hint) {
   warned <- FALSE
+  function(values, x) {
+    if (!warned && any(is.na(values) & !is.na(x))) {
+      warned <<- TRUE
+      cli::cli_warn(c(
+        paste0("Numerical integration failed while deriving ", what, "."),
+        "i" = hint
+      ))
+    }
+    values
+  }
+}
+
+#' Convert a PDF function to a CDF function by numerical integration.
+#'
+#' At and above the upper end of the support the value is the total integral,
+#' so a density that does not integrate to one shows up in the CDF checks. A
+#' total within round-off of one is returned as exactly one.
+#' @noRd
+pdf_to_cdf <- function(pdf_fun, lower = -Inf, support = NULL, hint = NULL) {
+  support <- validate_support_1d(support %||% c(lower, Inf))
+  integral <- cumulative_integral(pdf_fun, support, hint)
+  check <- integration_failure_warner(
+    "a CDF from a PDF",
+    "Check the supplied density and {.arg support}; returning {.code NA} at failed points."
+  )
 
   out <- function(x) {
-    vapply(x, function(xi) {
-      if (is.na(xi)) return(NA_real_)
-      if (xi <= lower) return(0)
-      if (xi >= upper_support) return(1)
-
-      res <- try(
-        stats::integrate(
-          pdf_fun,
-          lower = lower,
-          upper = xi,
-          stop.on.error = FALSE
-        ),
-        silent = TRUE
-      )
-
-      failed <- inherits(res, "try-error") ||
-        !is.null(res$message) && !identical(res$message, "OK")
-      if (failed) {
-        if (!warned) {
-          warned <<- TRUE
-          cli::cli_warn(c(
-            "Numerical integration failed while deriving a CDF from a PDF.",
-            "i" = "Check the supplied density and {.arg support}; returning {.code NA} at failed points."
-          ))
-        }
-        NA_real_
-      } else {
-        res$value
-      }
-    }, numeric(1))
+    values <- rep(NA_real_, length(x))
+    values[!is.na(x) & x <= support[1]] <- 0
+    top <- !is.na(x) & x >= support[2]
+    if (any(top)) {
+      total <- integral$total()
+      values[top] <- if (isTRUE(abs(total - 1) < 1e-6)) 1 else total
+    }
+    inside <- !is.na(x) & x > support[1] & x < support[2]
+    values[inside] <- integral$lower(x[inside])
+    values <- check(values, x)
+    # Summed pieces can pass one by round-off, never by more.
+    ifelse(values > 1 & values < 1 + 1e-6, 1, values)
   }
 
   tag_distribution_route(out, "pdf->cdf", approximate = TRUE)
 }
 
-#' Convert a CDF function to a PDF function by adaptive finite differences.
+#' Step length for numerical differentiation.
+#'
+#' The step is a fixed fraction of the scale on which the function varies.
+#' `hint` (the display grid) measures that scale: a window that shows a
+#' distribution is a few standard deviations wide. Without it the scale is
+#' the distance from zero, which is wrong for distributions that are narrow
+#' relative to their location.
+#' @noRd
+difference_step <- function(x, h = 1e-5, hint = NULL) {
+  hint <- hint[is.finite(hint)]
+  width <- if (length(hint) > 1L) diff(range(hint)) else 0
+  if (width > 0) {
+    # Never below what the spacing of doubles around `x` can resolve.
+    max(h * width, abs(x) * .Machine$double.eps^(2 / 3))
+  } else {
+    h * max(1, abs(x))
+  }
+}
+
+#' Two evaluation points around `x`: central inside the support, one-sided at
+#' a finite endpoint. `NULL` when there is no room for a difference.
+#' @noRd
+difference_bracket <- function(x, support, step) {
+  lo <- x - step
+  hi <- x + step
+  if (lo < support[1]) {
+    lo <- x
+    hi <- min(support[2], x + step)
+  } else if (hi > support[2]) {
+    lo <- max(support[1], x - step)
+    hi <- x
+  }
+  if (!is.finite(lo) || !is.finite(hi) || hi <= lo) return(NULL)
+  c(lo, hi)
+}
+
+#' Convert a CDF function to a PDF function by finite differences.
 #' @noRd
 cdf_to_pdf <- function(cdf_fun, h = 1e-5, support = c(-Inf, Inf),
-                       negative_tol = 1e-8) {
+                       negative_tol = 1e-8, hint = NULL) {
   support <- validate_support_1d(support)
 
   out <- function(x) {
@@ -141,20 +181,9 @@ cdf_to_pdf <- function(cdf_fun, h = 1e-5, support = c(-Inf, Inf),
       if (is.na(xi) || !is.finite(xi)) return(NA_real_)
       if (xi < support[1] || xi > support[2]) return(0)
 
-      step <- h * max(1, abs(xi))
-      lo <- xi - step
-      hi <- xi + step
-
-      if (is.finite(support[1]) && lo < support[1]) {
-        lo <- xi
-        hi <- min(support[2], xi + step)
-      } else if (is.finite(support[2]) && hi > support[2]) {
-        lo <- max(support[1], xi - step)
-        hi <- xi
-      }
-
-      if (!is.finite(lo) || !is.finite(hi) || hi <= lo) return(NA_real_)
-      val <- (cdf_fun(hi) - cdf_fun(lo)) / (hi - lo)
+      at <- difference_bracket(xi, support, difference_step(xi, h, hint))
+      if (is.null(at)) return(NA_real_)
+      val <- (cdf_fun(at[2]) - cdf_fun(at[1])) / (at[2] - at[1])
       if (is.finite(val) && val < 0 && abs(val) <= negative_tol) val <- 0
       val
     }, numeric(1))
@@ -228,7 +257,8 @@ cdf_to_qf <- function(cdf_fun, support = c(-Inf, Inf),
           function(xx) cdf_fun(xx) - pi,
           lower = br[1],
           upper = br[2],
-          tol = sqrt(.Machine$double.eps)
+          # Relative to the bracket, so narrow distributions stay accurate.
+          tol = 1e-12 * max(abs(br))
         ),
         silent = TRUE
       )
@@ -264,20 +294,24 @@ qf_to_cdf <- function(qf_fun, n = 10000, support = c(-Inf, Inf)) {
   p_grid <- sort((1 - cos((2 * k - 1) * pi / (2 * n))) / 2)
   x_grid <- qf_fun(p_grid)
 
-  ok <- is.finite(x_grid) & is.finite(p_grid)
+  ok <- is.finite(x_grid)
   x_grid <- x_grid[ok]
   p_grid <- p_grid[ok]
-  ord <- order(x_grid, p_grid)
-  x_grid <- x_grid[ord]
-  p_grid <- p_grid[ord]
 
-  keep <- !duplicated(x_grid)
+  # Decreases beyond round-off mean this is not a quantile function (an
+  # upper-tail quantile, for example), and no CDF inverts it.
+  slack <- 1e-8 * diff(range(x_grid))
+  if (length(x_grid) < 2L || any(diff(x_grid) < -slack) ||
+      x_grid[1] == x_grid[length(x_grid)]) {
+    cli::cli_abort("The supplied quantile function does not increase with the probability, so it cannot be inverted to a CDF.")
+  }
+  x_grid <- cummax(x_grid)
+
+  # A repeated quantile is an atom. F is right-continuous, so F at an atom is
+  # the largest probability that maps to it.
+  keep <- !duplicated(x_grid, fromLast = TRUE)
   x_grid <- x_grid[keep]
   p_grid <- p_grid[keep]
-
-  if (length(x_grid) < 2L || any(diff(x_grid) <= 0)) {
-    cli::cli_abort("The supplied quantile function is not strictly increasing on the interpolation grid.")
-  }
 
   interpolator <- stats::approxfun(x_grid, p_grid, rule = 2, ties = "ordered")
   out <- function(x) {
@@ -299,44 +333,25 @@ qf_to_cdf <- function(qf_fun, n = 10000, support = c(-Inf, Inf)) {
 #' cumulative hazard of a distribution reaching the end of its support
 #' necessarily diverges.
 #' @noRd
-hf_to_chf <- function(hf_fun, lower = -Inf, support = NULL) {
+hf_to_chf <- function(hf_fun, lower = -Inf, support = NULL, hint = NULL) {
   support <- validate_support_1d(support %||% c(lower, Inf))
   origin <- resolve_hf_lower(lower, support)
   if (origin >= support[2]) {
     cli::cli_abort("The hazard origin ({.arg hf_lower}) must lie below the upper support endpoint.")
   }
-  warned <- FALSE
+  integral <- cumulative_integral(hf_fun, c(origin, support[2]), hint)
+  check <- integration_failure_warner(
+    "a cumulative hazard",
+    "Provide finite {.arg hf_lower} or {.arg support} when the hazard origin is ambiguous."
+  )
 
   out <- function(x) {
-    vapply(x, function(xi) {
-      if (is.na(xi)) return(NA_real_)
-      if (xi <= origin) return(0)
-      if (xi >= support[2]) return(Inf)
-
-      res <- try(
-        stats::integrate(
-          hf_fun,
-          lower = origin,
-          upper = xi,
-          stop.on.error = FALSE
-        ),
-        silent = TRUE
-      )
-      failed <- inherits(res, "try-error") ||
-        !is.null(res$message) && !identical(res$message, "OK")
-      if (failed) {
-        if (!warned) {
-          warned <<- TRUE
-          cli::cli_warn(c(
-            "Numerical integration failed while deriving a cumulative hazard.",
-            "i" = "Provide finite {.arg hf_lower} or {.arg support} when the hazard origin is ambiguous."
-          ))
-        }
-        NA_real_
-      } else {
-        res$value
-      }
-    }, numeric(1))
+    values <- rep(NA_real_, length(x))
+    values[!is.na(x) & x <= origin] <- 0
+    values[!is.na(x) & x >= support[2]] <- Inf
+    inside <- !is.na(x) & x > origin & x < support[2]
+    values[inside] <- integral$lower(x[inside])
+    check(values, x)
   }
 
   tag_distribution_route(out, "hf->chf", approximate = TRUE)
@@ -346,8 +361,8 @@ hf_to_chf <- function(hf_fun, lower = -Inf, support = NULL) {
 #' which is exact for small cumulative hazards and returns exactly 1 when
 #' `H` is infinite.
 #' @noRd
-hf_to_cdf <- function(hf_fun, lower = -Inf, support = NULL) {
-  chf_fun <- hf_to_chf(hf_fun, lower = lower, support = support)
+hf_to_cdf <- function(hf_fun, lower = -Inf, support = NULL, hint = NULL) {
+  chf_fun <- hf_to_chf(hf_fun, lower = lower, support = support, hint = hint)
   out <- function(x) -expm1(-chf_fun(x))
   tag_distribution_route(out, "hf->cdf", approximate = TRUE)
 }
@@ -356,10 +371,10 @@ hf_to_cdf <- function(hf_fun, lower = -Inf, support = NULL) {
 #' is infinite (at/beyond the upper support endpoint) the density is exactly
 #' zero, not `NA`.
 #' @noRd
-hf_to_pdf <- function(hf_fun, lower = -Inf, support = NULL) {
+hf_to_pdf <- function(hf_fun, lower = -Inf, support = NULL, hint = NULL) {
   support <- validate_support_1d(support %||% c(lower, Inf))
   origin <- resolve_hf_lower(lower, support)
-  chf_fun <- hf_to_chf(hf_fun, lower = origin, support = support)
+  chf_fun <- hf_to_chf(hf_fun, lower = origin, support = support, hint = hint)
 
   out <- function(x) {
     vapply(x, function(xi) {
@@ -381,40 +396,26 @@ hf_to_pdf <- function(hf_fun, lower = -Inf, support = NULL) {
 #' Numerically stable deep in the upper tail, where `1 - F(x)` suffers
 #' catastrophic cancellation.
 #' @noRd
-pdf_to_survival <- function(pdf_fun, support = c(-Inf, Inf)) {
+pdf_to_survival <- function(pdf_fun, support = c(-Inf, Inf), hint = NULL) {
   support <- validate_support_1d(support)
-  warned <- FALSE
+  integral <- cumulative_integral(pdf_fun, support, hint)
+  check <- integration_failure_warner(
+    "a survival function from a PDF",
+    "Check the supplied density and {.arg support}; returning {.code NA} at failed points."
+  )
 
   out <- function(x) {
-    vapply(x, function(xi) {
-      if (is.na(xi)) return(NA_real_)
-      if (xi <= support[1]) return(1)
-      if (xi >= support[2]) return(0)
-
-      res <- try(
-        stats::integrate(
-          pdf_fun,
-          lower = xi,
-          upper = support[2],
-          stop.on.error = FALSE
-        ),
-        silent = TRUE
-      )
-      failed <- inherits(res, "try-error") ||
-        !is.null(res$message) && !identical(res$message, "OK")
-      if (failed) {
-        if (!warned) {
-          warned <<- TRUE
-          cli::cli_warn(c(
-            "Numerical upper-tail integration failed while deriving a survival function from a PDF.",
-            "i" = "Check the supplied density and {.arg support}; returning {.code NA} at failed points."
-          ))
-        }
-        NA_real_
-      } else {
-        min(1, max(0, res$value))
-      }
-    }, numeric(1))
+    values <- rep(NA_real_, length(x))
+    bottom <- !is.na(x) & x <= support[1]
+    if (any(bottom)) {
+      total <- integral$total()
+      values[bottom] <- if (isTRUE(abs(total - 1) < 1e-6)) 1 else total
+    }
+    values[!is.na(x) & x >= support[2]] <- 0
+    inside <- !is.na(x) & x > support[1] & x < support[2]
+    values[inside] <- integral$upper(x[inside])
+    values <- check(values, x)
+    ifelse(values > 1 & values < 1 + 1e-6, 1, values)
   }
 
   tag_distribution_route(out, "pdf->survival", approximate = TRUE)
@@ -426,7 +427,7 @@ pdf_to_survival <- function(pdf_fun, support = c(-Inf, Inf)) {
 #' differences, one-sided at finite support boundaries.
 #' @noRd
 survival_to_hf <- function(survival_fun, support = c(-Inf, Inf), h = 1e-5,
-                           negative_tol = 1e-8) {
+                           negative_tol = 1e-8, hint = NULL) {
   support <- validate_support_1d(support)
 
   out <- function(x) {
@@ -435,24 +436,14 @@ survival_to_hf <- function(survival_fun, support = c(-Inf, Inf), h = 1e-5,
       if (xi < support[1]) return(0)
       if (xi > support[2]) return(NaN)
 
-      step <- h * max(1, abs(xi))
-      lo <- xi - step
-      hi <- xi + step
-      if (is.finite(support[1]) && lo < support[1]) {
-        lo <- xi
-        hi <- min(support[2], xi + step)
-      } else if (is.finite(support[2]) && hi > support[2]) {
-        lo <- max(support[1], xi - step)
-        hi <- xi
-      }
-      if (!is.finite(lo) || !is.finite(hi) || hi <= lo) return(NaN)
-
-      s_lo <- survival_fun(lo)
-      s_hi <- survival_fun(hi)
+      at <- difference_bracket(xi, support, difference_step(xi, h, hint))
+      if (is.null(at)) return(NaN)
+      s_lo <- survival_fun(at[1])
+      s_hi <- survival_fun(at[2])
       if (!is.finite(s_lo) || !is.finite(s_hi) || s_lo <= 0 || s_hi <= 0) {
         return(NaN)
       }
-      val <- -(log(s_hi) - log(s_lo)) / (hi - lo)
+      val <- -(log(s_hi) - log(s_lo)) / (at[2] - at[1])
       if (is.finite(val) && val < 0 && abs(val) <= negative_tol) val <- 0
       val
     }, numeric(1))
@@ -491,14 +482,17 @@ cdf_to_chf <- function(cdf_fun) {
 #' @noRd
 chf_to_survival <- function(chf_fun) {
   out <- function(x) exp(-chf_fun(x))
-  tag_distribution_route(out, "chf->survival", approximate = FALSE)
+  tag_distribution_route(
+    out, "chf->survival",
+    approximate = isTRUE(attr(chf_fun, "ggfunction_approximate"))
+  )
 }
 
 #' Convert any supported source to a PDF.
 #' @noRd
 as_pdf_1d <- function(fun = NULL, cdf_fun = NULL, survival_fun = NULL,
                       qf_fun = NULL, hf_fun = NULL, args = list(),
-                      support = c(-Inf, Inf), hf_lower = -Inf) {
+                      support = c(-Inf, Inf), hf_lower = -Inf, hint = NULL) {
   support <- validate_support_1d(support)
   args <- validate_named_args(args)
   validate_distribution_sources(
@@ -511,26 +505,28 @@ as_pdf_1d <- function(fun = NULL, cdf_fun = NULL, survival_fun = NULL,
     return(tag_distribution_route(distribution_fun(fun, args), "pdf", FALSE))
   }
   if (!is.null(cdf_fun)) {
-    return(cdf_to_pdf(distribution_fun(cdf_fun, args, "cdf_fun"), support = support))
+    return(cdf_to_pdf(
+      distribution_fun(cdf_fun, args, "cdf_fun"), support = support, hint = hint
+    ))
   }
   if (!is.null(survival_fun)) {
     cdf <- survival_to_cdf(distribution_fun(survival_fun, args, "survival_fun"))
-    return(cdf_to_pdf(cdf, support = support))
+    return(cdf_to_pdf(cdf, support = support, hint = hint))
   }
   if (!is.null(qf_fun)) {
     cdf <- qf_to_cdf(distribution_fun(qf_fun, args, "qf_fun"), support = support)
-    return(cdf_to_pdf(cdf, support = support))
+    return(cdf_to_pdf(cdf, support = support, hint = hint))
   }
 
   hf <- distribution_fun(hf_fun, args, "hf_fun")
-  hf_to_pdf(hf, lower = hf_lower, support = support)
+  hf_to_pdf(hf, lower = hf_lower, support = support, hint = hint)
 }
 
 #' Convert any supported source to a CDF.
 #' @noRd
 as_cdf_1d <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
                       qf_fun = NULL, hf_fun = NULL, args = list(),
-                      support = c(-Inf, Inf), hf_lower = -Inf) {
+                      support = c(-Inf, Inf), hf_lower = -Inf, hint = NULL) {
   support <- validate_support_1d(support)
   args <- validate_named_args(args)
   validate_distribution_sources(
@@ -543,7 +539,9 @@ as_cdf_1d <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
     return(tag_distribution_route(distribution_fun(fun, args), "cdf", FALSE))
   }
   if (!is.null(pdf_fun)) {
-    return(pdf_to_cdf(distribution_fun(pdf_fun, args, "pdf_fun"), support = support))
+    return(pdf_to_cdf(
+      distribution_fun(pdf_fun, args, "pdf_fun"), support = support, hint = hint
+    ))
   }
   if (!is.null(survival_fun)) {
     return(survival_to_cdf(distribution_fun(survival_fun, args, "survival_fun")))
@@ -553,14 +551,14 @@ as_cdf_1d <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
   }
 
   hf <- distribution_fun(hf_fun, args, "hf_fun")
-  hf_to_cdf(hf, lower = hf_lower, support = support)
+  hf_to_cdf(hf, lower = hf_lower, support = support, hint = hint)
 }
 
 #' Convert any supported source to a quantile function.
 #' @noRd
 as_qf_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
                      survival_fun = NULL, hf_fun = NULL, args = list(),
-                     support = c(-Inf, Inf), hf_lower = -Inf) {
+                     support = c(-Inf, Inf), hf_lower = -Inf, hint = NULL) {
   support <- validate_support_1d(support)
   args <- validate_named_args(args)
   validate_distribution_sources(
@@ -575,7 +573,7 @@ as_qf_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
   cdf <- as_cdf_1d(
     fun = cdf_fun, pdf_fun = pdf_fun, survival_fun = survival_fun,
     qf_fun = NULL, hf_fun = hf_fun, args = args, support = support,
-    hf_lower = hf_lower
+    hf_lower = hf_lower, hint = hint
   )
   cdf_to_qf(cdf, support = support)
 }
@@ -584,7 +582,8 @@ as_qf_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
 #' @noRd
 as_survival_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
                            qf_fun = NULL, hf_fun = NULL, args = list(),
-                           support = c(-Inf, Inf), hf_lower = -Inf) {
+                           support = c(-Inf, Inf), hf_lower = -Inf,
+                           hint = NULL) {
   support <- validate_support_1d(support)
   args <- validate_named_args(args)
   validate_distribution_sources(
@@ -596,10 +595,21 @@ as_survival_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
   if (!is.null(fun)) {
     return(tag_distribution_route(distribution_fun(fun, args), "survival", FALSE))
   }
+  # Densities and hazards give the survival function directly. Going through
+  # 1 - F would lose the upper tail to cancellation.
+  if (!is.null(pdf_fun)) {
+    return(pdf_to_survival(
+      distribution_fun(pdf_fun, args, "pdf_fun"), support = support, hint = hint
+    ))
+  }
+  if (!is.null(hf_fun)) {
+    return(chf_to_survival(hf_to_chf(
+      distribution_fun(hf_fun, args, "hf_fun"),
+      lower = hf_lower, support = support, hint = hint
+    )))
+  }
   cdf <- as_cdf_1d(
-    fun = cdf_fun, pdf_fun = pdf_fun, survival_fun = NULL,
-    qf_fun = qf_fun, hf_fun = hf_fun, args = args, support = support,
-    hf_lower = hf_lower
+    fun = cdf_fun, qf_fun = qf_fun, args = args, support = support
   )
   cdf_to_survival(cdf)
 }
@@ -609,7 +619,7 @@ as_survival_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
 as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
                      survival_fun = NULL, qf_fun = NULL, args = list(),
                      pdf_args = NULL, cdf_args = NULL,
-                     support = c(-Inf, Inf), hf_lower = -Inf) {
+                     support = c(-Inf, Inf), hf_lower = -Inf, hint = NULL) {
   support <- validate_support_1d(support)
   args <- validate_named_args(args)
   pdf_args <- validate_named_args(pdf_args %||% list(), "pdf_args")
@@ -630,7 +640,7 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
     # Logarithmic derivative: h(x) = -d/dx log S(x). Exact deep in the tail,
     # where reconstructing f and S separately cancels to zero.
     S <- distribution_fun(survival_fun, args, "survival_fun")
-    return(survival_to_hf(S, support = support))
+    return(survival_to_hf(S, support = support, hint = hint))
   }
 
   if (!is.null(pdf_fun) && !is.null(cdf_fun)) {
@@ -638,7 +648,7 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
     F <- distribution_fun(cdf_fun, utils::modifyList(args, cdf_args), "cdf_fun")
     # Use 1 - F while it is well-conditioned; fall back to stable upper-tail
     # integration of the density once cancellation sets in.
-    S_tail <- pdf_to_survival(f, support = support)
+    S_tail <- pdf_to_survival(f, support = support, hint = hint)
     out <- function(x) {
       vapply(x, function(xi) {
         if (is.na(xi)) return(NA_real_)
@@ -655,7 +665,7 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
 
   if (!is.null(pdf_fun)) {
     f <- distribution_fun(pdf_fun, utils::modifyList(args, pdf_args), "pdf_fun")
-    S_tail <- pdf_to_survival(f, support = support)
+    S_tail <- pdf_to_survival(f, support = support, hint = hint)
     out <- function(x) {
       vapply(x, function(xi) {
         if (is.na(xi)) return(NA_real_)
@@ -673,7 +683,7 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
     # double precision. Warn about the saturation rather than silently
     # returning zero.
     F <- distribution_fun(cdf_fun, utils::modifyList(args, cdf_args), "cdf_fun")
-    f <- cdf_to_pdf(F, support = support)
+    f <- cdf_to_pdf(F, support = support, hint = hint)
     warned <- FALSE
     out <- function(x) {
       vapply(x, function(xi) {
@@ -697,7 +707,7 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
   }
 
   F <- qf_to_cdf(distribution_fun(qf_fun, args, "qf_fun"), support = support)
-  f <- cdf_to_pdf(F, support = support)
+  f <- cdf_to_pdf(F, support = support, hint = hint)
   out <- function(x) {
     vapply(x, function(xi) {
       if (is.na(xi)) return(NA_real_)
@@ -714,7 +724,7 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
 as_chf_1d <- function(fun = NULL, hf_fun = NULL, cdf_fun = NULL,
                       pdf_fun = NULL, survival_fun = NULL, qf_fun = NULL,
                       args = list(), support = c(-Inf, Inf),
-                      hf_lower = -Inf) {
+                      hf_lower = -Inf, hint = NULL) {
   support <- validate_support_1d(support)
   args <- validate_named_args(args)
   validate_distribution_sources(
@@ -728,15 +738,20 @@ as_chf_1d <- function(fun = NULL, hf_fun = NULL, cdf_fun = NULL,
   }
   if (!is.null(hf_fun)) {
     hf <- distribution_fun(hf_fun, args, "hf_fun")
-    return(hf_to_chf(hf, lower = hf_lower, support = support))
+    return(hf_to_chf(hf, lower = hf_lower, support = support, hint = hint))
   }
   if (!is.null(survival_fun)) {
     return(survival_to_chf(distribution_fun(survival_fun, args, "survival_fun")))
   }
 
+  if (!is.null(pdf_fun)) {
+    return(survival_to_chf(pdf_to_survival(
+      distribution_fun(pdf_fun, args, "pdf_fun"), support = support, hint = hint
+    )))
+  }
+
   cdf <- as_cdf_1d(
-    fun = cdf_fun, pdf_fun = pdf_fun, survival_fun = NULL,
-    qf_fun = qf_fun, args = args, support = support
+    fun = cdf_fun, qf_fun = qf_fun, args = args, support = support
   )
   cdf_to_chf(cdf)
 }

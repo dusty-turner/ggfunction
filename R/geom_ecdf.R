@@ -18,9 +18,10 @@ NULL
   x <- sort(x)
   n <- length(x)
   if (n == 0L) return(data.frame(x = numeric(0), pmf = numeric(0), cdf = numeric(0), n = integer(0)))
-  x_vals   <- unique(x)
-  pmf_vals <- tabulate(match(x, x_vals)) / n
-  data.frame(x = x_vals, pmf = pmf_vals, cdf = cumsum(pmf_vals), n = n)
+  x_vals <- unique(x)
+  counts <- tabulate(match(x, x_vals))
+  # Counts are summed before dividing, so the CDF is exact and ends at 1.
+  data.frame(x = x_vals, pmf = counts / n, cdf = cumsum(counts) / n, n = n)
 }
 
 # Expand (x, ymin, ymax) rows into a right-continuous step-ribbon shape.
@@ -33,6 +34,17 @@ NULL
   ymin_out <- c(rep(df$ymin[-m], each = 2L), df$ymin[m])
   ymax_out <- c(rep(df$ymax[-m], each = 2L), df$ymax[m])
   data.frame(x = x_out, ymin = ymin_out, ymax = ymax_out)
+}
+
+# Place a step band, computed on oriented data with untransformed limits, in
+# panel space. A reversed scale also reverses the rows, because the ribbon
+# draws from left to right and each jump has two rows at the same x.
+.place_step_band <- function(band, scales, orientation = 1) {
+  band$x <- orientation * band$x
+  band$ymin <- scale_forward_limit(scales$y, band$ymin)
+  band$ymax <- scale_forward_limit(scales$y, band$ymax)
+  if (orientation < 0) band <- band[rev(seq_len(nrow(band))), , drop = FALSE]
+  band
 }
 
 # ── geom_ecdf ─────────────────────────────────────────────────────────────────
@@ -136,6 +148,7 @@ geom_ecdf <- function(
     level      = 0.95,
     conf_alpha = 0.4
 ) {
+  if (conf_int) validate_conf_level(level)
   default_mapping <- aes(y = after_stat(y))
   if (is.null(mapping)) {
     mapping <- default_mapping
@@ -165,9 +178,7 @@ geom_ecdf <- function(
 
   ribbon_layer <- layer(
     data        = data,
-    mapping     = merge_input_mapping(
-      mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-    ),
+    mapping     = band_input_mapping(mapping),
     stat        = StatECDFBand,
     geom        = GeomRibbon,
     position    = position,
@@ -191,11 +202,12 @@ StatECDF <- ggproto("StatECDF", Stat,
   required_aes = "x",
 
   compute_group = function(data, scales, na.rm = FALSE) {
-    df <- .tabulate_empirical(data$x, na.rm = na.rm)
+    orientation <- scale_orientation(scales$x, data$x)
+    df <- .tabulate_empirical(orientation * data$x, na.rm = na.rm)
     cdf <- df$cdf
     prev <- c(0, cdf[-length(cdf)])
     out <- data.frame(
-      x = df$x,
+      x = orientation * df$x,
       y = scale_forward(scales$y, cdf),
       cdf = cdf,
       y_prev = scale_forward(scales$y, prev)
@@ -204,6 +216,7 @@ StatECDF <- ggproto("StatECDF", Stat,
     # they are finite under the active transformation.
     out$baseline_panel <- resolve_stat_baseline(scales$y, 0)$panel
     out$top_panel <- resolve_stat_baseline(scales$y, 1)$panel
+    out$x_reversed <- rep(orientation < 0, nrow(out))
     out
   }
 )
@@ -214,10 +227,11 @@ StatECDFBand <- ggproto("StatECDFBand", Stat,
   required_aes = "x",
 
   compute_group = function(data, scales, na.rm = FALSE, level = 0.95) {
-    tab <- .tabulate_empirical(data$x, na.rm = na.rm)
+    validate_conf_level(level)
+    orientation <- scale_orientation(scales$x, data$x)
+    tab <- .tabulate_empirical(orientation * data$x, na.rm = na.rm)
     if (nrow(tab) == 0L) return(data.frame())
-    n   <- tab$n[1L]
-    eps <- sqrt(log(2 / (1 - level)) / (2 * n))
+    eps <- dkw_halfwidth(tab$n[1L], level)
 
     cdf <- c(0, tab$cdf)
     df  <- data.frame(
@@ -225,15 +239,15 @@ StatECDFBand <- ggproto("StatECDFBand", Stat,
       ymin = pmax(0, cdf - eps),
       ymax = pmin(1, cdf + eps)
     )
-    band <- .expand_step_ribbon(df)
-    rbind(
-      band,
+    band <- rbind(
+      .expand_step_ribbon(df),
       data.frame(
         x = Inf,
         ymin = df$ymin[nrow(df)],
         ymax = df$ymax[nrow(df)]
       )
     )
+    .place_step_band(band, scales, orientation)
   }
 )
 
@@ -272,10 +286,13 @@ StatECDFBand <- ggproto("StatECDFBand", Stat,
 #' }
 #'
 #' @section Aesthetics:
-#' `geom_eqf()` requires the following aesthetic:
+#' `geom_eqf()` requires one of the following aesthetics:
 #' \describe{
-#'   \item{`x`}{Observed sample values.}
+#'   \item{`sample`}{Observed sample values.}
+#'   \item{`x`}{The same, as an alternative to `sample`.}
 #' }
+#' The x axis of the plot shows probabilities, not the data. Use `sample` when
+#' that axis is transformed or has limits, because an `x` mapping is subject to both.
 #' It also understands `alpha`, `colour`/`color`, `fill`, `group`, `linetype`,
 #' `linewidth`, `shape`, `size`, and `stroke`.
 #'
@@ -317,6 +334,7 @@ geom_eqf <- function(
     level      = 0.95,
     conf_alpha = 0.4
 ) {
+  if (conf_int) validate_conf_level(level)
   default_mapping <- aes(y = after_stat(y))
   if (is.null(mapping)) {
     mapping <- default_mapping
@@ -352,9 +370,7 @@ geom_eqf <- function(
 
   ribbon_layer <- layer(
     data        = data,
-    mapping     = merge_input_mapping(
-      mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-    ),
+    mapping     = band_input_mapping(mapping),
     stat        = StatEQFBand,
     geom        = GeomRibbon,
     position    = position,
@@ -380,57 +396,60 @@ geom_eqf <- function(
 #' @rdname geom_eqf
 #' @export
 StatEQF <- ggproto("StatEQF", Stat,
-  required_aes = "x",
+  required_aes = "sample|x",
+  dropped_aes = "sample",
 
   compute_group = function(data, scales, na.rm = FALSE) {
-    df <- .tabulate_empirical(data$x, na.rm = na.rm)
+    df <- .tabulate_empirical(raw_sample(data, scales), na.rm = na.rm)
     # Swap axes: x = cumulative probability, y = observed value
-    data.frame(x = df$cdf, y = df$x)
+    data.frame(
+      x = scale_forward(scales$x, df$cdf),
+      y = scale_forward(scales$y, df$x),
+      p = df$cdf,
+      q = df$x,
+      p_left_panel = scale_forward(scales$x, c(0, df$cdf[-nrow(df)])[seq_len(nrow(df))])
+    )
   }
 )
 
 #' @rdname geom_eqf
 #' @export
 StatEQFBand <- ggproto("StatEQFBand", Stat,
-  required_aes = "x",
+  required_aes = "sample|x",
+  dropped_aes = "sample",
 
   compute_group = function(data, scales, na.rm = FALSE, level = 0.95) {
-    tab <- .tabulate_empirical(data$x, na.rm = na.rm)
+    validate_conf_level(level)
+    tab <- .tabulate_empirical(raw_sample(data, scales), na.rm = na.rm)
     if (nrow(tab) == 0L) return(data.frame())
-    n      <- tab$n[1L]
-    eps    <- sqrt(log(2 / (1 - level)) / (2 * n))
+    eps    <- dkw_halfwidth(tab$n[1L], level)
     p_vals <- tab$cdf
     x_vals <- tab$x
 
-    # Q_n(p) lookup: smallest x_k such that F_n(x_k) >= p
-    qn <- function(p_query) {
-      p_query <- pmax(0, pmin(1, p_query))
-      vapply(p_query, function(p) {
-        k <- which(p_vals >= p)
-        if (length(k) == 0L) x_vals[length(x_vals)] else x_vals[k[1L]]
-      }, numeric(1L))
+    # Q_n(p), the smallest x_k with F_n(x_k) >= p. `left.open` counts the
+    # values of F_n strictly below p.
+    qn <- function(p) {
+      k <- findInterval(p, p_vals, left.open = TRUE) + 1L
+      x_vals[pmin(k, length(x_vals))]
     }
 
-    p_breaks <- sort(unique(c(
-      0, 1,
-      p_vals,
-      pmax(0, p_vals - eps),
-      pmin(1, p_vals + eps)
-    )))
-    p_eval <- c(
-      head(p_breaks, -1L) + diff(p_breaks) / 2,
-      1
-    )
+    # The limits Q_n(p - eps) and Q_n(p + eps) jump where p -/+ eps crosses a
+    # value of F_n. Those values include 0, where the lower limit leaves -Inf.
+    levels_n <- c(0, p_vals)
+    p_breaks <- c(0, 1, levels_n - eps, levels_n, levels_n + eps)
+    p_breaks <- sort(unique(p_breaks[p_breaks >= 0 & p_breaks <= 1]))
+    # Between two breaks the limits are constant, so the midpoint gives them.
+    p_eval <- c(head(p_breaks, -1L) + diff(p_breaks) / 2, 1)
 
-    lower_query <- p_eval - eps
-    upper_query <- p_eval + eps
-
-    df <- data.frame(
+    band <- .expand_step_ribbon(data.frame(
       x    = p_breaks,
-      ymin = ifelse(lower_query <= 0, -Inf, qn(lower_query)),
-      ymax = ifelse(upper_query >= 1, Inf, qn(upper_query))
-    )
-    .expand_step_ribbon(df)
+      ymin = ifelse(p_eval - eps <= 0, -Inf, qn(p_eval - eps)),
+      ymax = ifelse(p_eval + eps >= 1, Inf, qn(p_eval + eps))
+    ))
+    band$x <- scale_forward(scales$x, band$x)
+    band$ymin <- scale_forward_limit(scales$y, band$ymin)
+    band$ymax <- scale_forward_limit(scales$y, band$ymax)
+    band
   }
 )
 
@@ -651,6 +670,7 @@ geom_echf <- function(
     conf_alpha = 0.4,
     band_max   = NULL
 ) {
+  if (conf_int) validate_conf_level(level)
   default_mapping <- aes(y = after_stat(y))
   if (is.null(mapping)) {
     mapping <- default_mapping
@@ -680,9 +700,7 @@ geom_echf <- function(
 
   ribbon_layer <- layer(
     data        = data,
-    mapping     = merge_input_mapping(
-      mapping, aes(ymin = after_stat(ymin), ymax = after_stat(ymax))
-    ),
+    mapping     = band_input_mapping(mapping),
     stat        = StatECHFBand,
     geom        = GeomECHFBandRibbon,
     position    = position,
@@ -707,17 +725,16 @@ StatECHF <- ggproto("StatECHF", Stat,
   required_aes = "x",
 
   compute_group = function(data, scales, na.rm = FALSE) {
-    df <- .tabulate_empirical(data$x, na.rm = na.rm)
+    orientation <- scale_orientation(scales$x, data$x)
+    df <- .tabulate_empirical(orientation * data$x, na.rm = na.rm)
     if (nrow(df) == 0L) return(data.frame(x = numeric(0), y = numeric(0)))
     # Drop the last row: F_n(x_(n)) = 1, so H = -log(0) = Inf.
-    # Floating-point cumsum may yield 1 - eps instead of exactly 1,
-    # producing a huge but finite H; dropping avoids this artefact.
     df <- df[-nrow(df), , drop = FALSE]
     if (nrow(df) == 0L) return(data.frame(x = numeric(0), y = numeric(0)))
     h <- -log1p(-df$cdf)
     prev <- c(0, h[-length(h)])
     out <- data.frame(
-      x = df$x,
+      x = orientation * df$x,
       y = scale_forward(scales$y, h),
       cumhazard = h,
       y_prev = scale_forward(scales$y, prev)
@@ -725,6 +742,7 @@ StatECHF <- ggproto("StatECHF", Stat,
     # The cumulative-hazard baseline trains on raw zero when the transform
     # allows it; no artificial upper endpoint is forced.
     out$baseline_panel <- resolve_stat_baseline(scales$y, 0)$panel
+    out$x_reversed <- orientation < 0
     out
   }
 )
@@ -748,11 +766,13 @@ StatECHFBand <- ggproto("StatECHFBand", Stat,
 
   compute_group = function(data, scales, na.rm = FALSE, level = 0.95,
                            band_max = NULL) {
+    validate_conf_level(level)
     validate_band_max(band_max)
-    tab <- .tabulate_empirical(data$x, na.rm = na.rm)
+    orientation <- scale_orientation(scales$x, data$x)
+    tab <- .tabulate_empirical(orientation * data$x, na.rm = na.rm)
     if (nrow(tab) == 0L) return(data.frame())
     n   <- tab$n[1L]
-    eps <- sqrt(log(2 / (1 - level)) / (2 * n))
+    eps <- dkw_halfwidth(n, level)
 
     # As for the ECDF band, the band covers the whole line: F_n = 0 left of
     # the first observation and F_n = 1 from the last one onward.
@@ -779,10 +799,11 @@ StatECHFBand <- ggproto("StatECHFBand", Stat,
     # The last retained level holds until the first omitted row, or to the
     # right panel edge when every row is retained.
     x_end <- if (m < length(x)) x[m + 1L] else Inf
-    rbind(
+    band <- rbind(
       .expand_step_ribbon(df),
       data.frame(x = x_end, ymin = df$ymin[m], ymax = df$ymax[m])
     )
+    .place_step_band(band, scales, orientation)
   }
 )
 

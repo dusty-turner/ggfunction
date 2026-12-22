@@ -201,13 +201,14 @@ and \code{p_upper}. If \code{TRUE}, shading is applied to the tails outside that
 \href{https://en.wikipedia.org/wiki/Credible_interval#Highest_density_interval}{highest density region}
 (HDR) to shade. The HDR is the smallest region of the domain containing the specified
 probability mass; for multimodal densities it may be disconnected, producing multiple
-shaded intervals. The threshold is approximated on an equally spaced grid
-over \code{hdr_xlim} (or over \code{xlim} when \code{hdr_xlim = NULL}), so HDRs are
-grid-based approximations rather than analytic regions. Takes precedence
-over \code{p}, \code{p_lower}, and \code{p_upper} if specified.}
+shaded intervals. The density threshold is computed numerically over
+\code{hdr_xlim} (or over \code{xlim} when \code{hdr_xlim = NULL}), and the end points of
+the region are then located by bisection, so neither depends on \code{n} or on
+the scales of the plot. Takes precedence over \code{p}, \code{p_lower}, and
+\code{p_upper} if specified.}
 
 \item{hdr_xlim}{Optional numeric vector of length 2 giving the computational
-interval for the gridded HDR approximation. When \code{NULL}, the visible
+interval for the HDR threshold. When \code{NULL}, the visible
 \code{xlim} is used. Supplying a wider \code{hdr_xlim} lets the HDR threshold be
 computed over more of the distribution while only the portion intersecting
 \code{xlim} is displayed.}

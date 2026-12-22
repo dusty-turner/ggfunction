@@ -203,7 +203,8 @@ StatHF <- ggproto("StatHF", Stat,
       pdf_args = pdf_args,
       cdf_args = cdf_args,
       support = support,
-      hf_lower = hf_lower
+      hf_lower = hf_lower,
+      hint = grid$eval
     )
     hazard_raw <- fun_injected(grid$eval)
 

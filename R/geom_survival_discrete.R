@@ -198,6 +198,10 @@ StatSurvivalDiscrete <- ggproto("StatSurvivalDiscrete", Stat,
     }
 
     x_vals <- discrete_support(xlim = xlim, support = support)
+    # `below` is F just below the first atom. `total` is the mass of the whole
+    # distribution: 1 for a CDF, and the sum of the masses for a PMF.
+    below <- 0
+    total <- 1
 
     if (!is.null(fun)) {
       fun_injected <- function(x) rlang::inject(fun(x, !!!args))
@@ -206,25 +210,31 @@ StatSurvivalDiscrete <- ggproto("StatSurvivalDiscrete", Stat,
       survival_vals <- validate_discrete_survival(
         fun_injected(x_vals), x_vals, arg = "fun", check = check
       )
-      pmf_vals <- diff(c(0, 1 - survival_vals))
+      below <- discrete_cdf_below(
+        function(x) 1 - fun_injected(x), x_vals, 1 - survival_vals[1L], support
+      )
+      pmf_vals <- diff(c(below, 1 - survival_vals))
     } else if (!is.null(cdf_fun)) {
       cdf_injected <- function(x) rlang::inject(cdf_fun(x, !!!args))
       cdf_vals <- validate_discrete_cdf_values(
         cdf_injected(x_vals), x_vals, arg = "cdf_fun", check = check
       )
       survival_vals <- 1 - cdf_vals
-      pmf_vals <- diff(c(0, cdf_vals))
+      below <- discrete_cdf_below(cdf_injected, x_vals, cdf_vals[1L], support)
+      pmf_vals <- diff(c(below, cdf_vals))
     } else {
       # Evaluated and structurally validated exactly once.
       pmf_vals <- evaluate_pmf(
         pmf_fun, x_vals, args = args, arg = "pmf_fun", check = check
       )
-      cdf_vals      <- cumsum(pmf_vals)
-      survival_vals <- 1 - cdf_vals
+      survival_vals <- 1 - cumsum(pmf_vals)
+      total <- NULL
     }
 
     # Retain true predecessor values before any xlim filtering.
-    survival_prev <- c(1, survival_vals[-length(survival_vals)])
+    survival_prev <- c(1 - below, survival_vals[-length(survival_vals)])[
+      seq_along(survival_vals)
+    ]
 
     out <- data.frame(
       x = scale_forward(scales$x, x_vals),
@@ -232,7 +242,8 @@ StatSurvivalDiscrete <- ggproto("StatSurvivalDiscrete", Stat,
       y = scale_forward(scales$y, survival_vals),
       survival = survival_vals,
       survival_prev = survival_prev,
-      y_prev = scale_forward(scales$y, survival_prev)
+      y_prev = scale_forward(scales$y, survival_prev),
+      x_reversed = rep(scale_orientation(scales$x, x_vals) < 0, length(x_vals))
     )
     # Shading membership is computed on the full support, before any xlim
     # filtering, so cumulative probabilities are not distorted by the display
@@ -240,7 +251,7 @@ StatSurvivalDiscrete <- ggproto("StatSurvivalDiscrete", Stat,
     out$in_shade <- pmf_shade_index(
       pmf_vals, p = p, lower.tail = lower.tail,
       p_lower = p_lower, p_upper = p_upper,
-      shade_outside = shade_outside
+      shade_outside = shade_outside, below = below, total = total
     )
     out$baseline_panel <- resolve_stat_baseline(scales$y, 0)$panel
     out$top_panel <- resolve_stat_baseline(scales$y, 1)$panel

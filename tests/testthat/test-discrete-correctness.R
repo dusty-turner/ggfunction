@@ -488,3 +488,56 @@ test_that("near-zero and near-one coverages never display as 0% or 100%", {
   expect_false(any(labs %in% c("0%", "100%")))
   expect_identical(format_hdr_coverages(c(0.5, 0.8)), c("50%", "80%"))
 })
+
+# ── Round-off and display windows ─────────────────────────────────────────────
+
+test_that("an attainable probability shades exactly the atoms it needs", {
+  # 0.1 + 0.7 is less than 0.8 in double precision.
+  expect_lt(0.1 + 0.7, 0.8)
+  mass <- c(0.1, 0.7, 0.2)
+  expect_equal(pmf_shade_index(mass, p = 0.8), c(TRUE, TRUE, FALSE))
+  expect_equal(pmf_shade_index(mass, p = 0.2, lower.tail = FALSE),
+               c(FALSE, FALSE, TRUE))
+  expect_equal(pmf_shade_index(mass, p_lower = 0.1, p_upper = 0.8),
+               c(TRUE, TRUE, FALSE))
+  expect_equal(
+    pmf_shade_index(mass, p_lower = 0.1, p_upper = 0.8, shade_outside = TRUE),
+    c(FALSE, FALSE, TRUE)
+  )
+  expect_equal(as.character(discrete_hdr_probs(c(0.7, 0.1, 0.2), 0.9)),
+               c("90%", ">90%", "90%"))
+
+  # Uniform on ten atoms: every tenth is attainable.
+  for (k in 1:9) {
+    expect_equal(sum(pmf_shade_index(rep(0.1, 10), p = k / 10)), k)
+    expect_equal(sum(pmf_shade_index(rep(0.1, 10), p = k / 10, lower.tail = FALSE)), k)
+  }
+})
+
+test_that("discrete_cdf_below looks one integer below a window", {
+  expect_equal(discrete_cdf_below(function(x) pbinom(x, 10, 0.5), 4:8,
+                                  pbinom(4, 10, 0.5)), pbinom(3, 10, 0.5))
+  # A declared support starts at its first atom.
+  expect_equal(discrete_cdf_below(function(x) 0.3, 4:8, 0.5, support = 4:8), 0)
+  # Functions that are not defined below their first atom start there.
+  expect_equal(discrete_cdf_below(function(x) stop("undefined"), 0:3, 0.2), 0)
+  expect_equal(discrete_cdf_below(function(x) c(0.2, 1)[x + 1], 0:1, 0.2), 0)
+  expect_equal(discrete_cdf_below(function(x) NA_real_, 0:3, 0.2), 0)
+  expect_equal(discrete_cdf_below(function(x) 1 - 2^-x, 0:3, 0), 0)
+  # Never above the first value.
+  expect_equal(discrete_cdf_below(function(x) 0.9, 0:3, 0.2), 0.2)
+  expect_equal(discrete_cdf_below(pnorm, numeric(0), NA_real_), 0)
+})
+
+test_that("a window that starts inside the distribution draws the right first step", {
+  d <- ggplot_build(
+    ggplot() + geom_cdf_discrete(fun = pbinom, args = list(size = 20, prob = 0.5),
+                                 xlim = c(8, 20))
+  )$data[[1]]
+  expect_equal(d$y_prev[1], pbinom(7, 20, 0.5))
+  d <- ggplot_build(
+    ggplot() + geom_survival_discrete(cdf_fun = pbinom, xlim = c(8, 20),
+                                      args = list(size = 20, prob = 0.5))
+  )$data[[1]]
+  expect_equal(d$y_prev[1], 1 - pbinom(7, 20, 0.5))
+})
