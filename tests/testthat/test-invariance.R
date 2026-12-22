@@ -23,8 +23,10 @@ built_in_data_space <- function(p, stat) {
   }
   xs <- b$layout$panel_scales_x[[1]]
   ys <- b$layout$panel_scales_y[[1]]
-  for (v in intersect("x", names(d))) d[[v]] <- back(xs, d[[v]])
-  for (v in intersect(c("y", "ymin", "ymax"), names(d))) d[[v]] <- back(ys, d[[v]])
+  for (v in intersect(c("x", "qq_x"), names(d))) d[[v]] <- back(xs, d[[v]])
+  for (v in intersect(c("y", "ymin", "ymax", "qq_ymin", "qq_ymax"), names(d))) {
+    d[[v]] <- back(ys, d[[v]])
+  }
   d
 }
 
@@ -157,6 +159,30 @@ test_that("function layers show the same function on transformed axes", {
   }
 })
 
+test_that("a highest density region is the same set on transformed axes", {
+  # The points where the density crosses the cutoff, by definition of an HDR.
+  f <- function(x) dgamma(x, 3, 2)
+  cutoff <- stats::uniroot(function(k) {
+    lo <- stats::uniroot(function(x) f(x) - k, c(0, 1), tol = 1e-12)$root
+    hi <- stats::uniroot(function(x) f(x) - k, c(1, 20), tol = 1e-12)$root
+    pgamma(hi, 3, 2) - pgamma(lo, 3, 2) - 0.8
+  }, c(0.05, 0.5), tol = 1e-12)$root
+  ends <- c(stats::uniroot(function(x) f(x) - cutoff, c(0, 1), tol = 1e-12)$root,
+            stats::uniroot(function(x) f(x) - cutoff, c(1, 20), tol = 1e-12)$root)
+  for (tr in c(list(list(x = function() NULL, y = function() NULL)), axis_scales)) {
+    p <- ggplot() + tr$x() + tr$y() +
+      geom_pdf(fun = f, xlim = c(0.1, 6), hdr_xlim = c(0, 40), shade_hdr = 0.8)
+    d <- built_in_data_space(p, "StatPDF")
+    expect_equal(range(d$x[d$in_shade]), ends, tolerance = 1e-4)
+    expect_equal(d$y, f(d$x), tolerance = 1e-8)
+    # The shading starts at the end point itself, not at the next grid point.
+    step <- max(diff(sort(unique(d$x))))
+    outside <- d$x[!d$in_shade]
+    expect_lt(ends[1] - max(outside[outside < ends[1]]), step)
+    expect_lt(min(outside[outside > ends[2]]) - ends[2], step)
+  }
+})
+
 test_that("discrete function layers show the same steps on transformed axes", {
   # Shifted so that every atom is positive and fits every scale.
   pmf <- function(x) dbinom(x - 1, 5, 0.4)
@@ -186,11 +212,20 @@ test_that("empirical layers show the same statistics on transformed axes", {
   d <- data.frame(t = c(rexp(25) + 0.1, 1, 1), s = c(rbinom(25, 1, 0.7), 1, 0))
   x_plot <- ggplot(d, aes(x = t))
   s_plot <- ggplot(d, aes(x = t, status = s))
+  q_plot <- ggplot(d, aes(sample = t))
+  qq_band <- ggplot2::layer(stat = StatQQPlotBand, geom = "ribbon", position = "identity",
+                            params = list(fun = qexp))
   cases <- list(
     list(x_plot, geom_ecdf(), c("StatECDFBand", "StatECDF")),
     list(x_plot, geom_echf(), c("StatECHFBand", "StatECHF")),
     list(x_plot, geom_epmf(), "StatEPMF"),
-    list(ggplot(d, aes(sample = t)), geom_eqf(), c("StatEQFBand", "StatEQF")),
+    list(q_plot, geom_eqf(), c("StatEQFBand", "StatEQF")),
+    list(q_plot, geom_ppplot(fun = pexp, null_type = "continuous"),
+         c("StatPPPlotBand", "StatPPPlot")),
+    list(q_plot, geom_spplot(fun = pexp, null_type = "continuous"),
+         c("StatSPPlotBand", "StatSPPlot")),
+    list(q_plot, geom_qqplot(fun = qexp), c("StatQQPlotBandUnscaled", "StatQQPlot")),
+    list(q_plot, qq_band, "StatQQPlotBand"),
     list(s_plot, geom_ecdf_km(),
          c("StatECDFKMBand", "StatECDFKM", "StatCensorMarks")),
     list(s_plot, geom_echf_na(), c("StatECHFNAInterval", "StatECHFNA"))
@@ -205,11 +240,9 @@ test_that("empirical layers show the same statistics on transformed axes", {
         got <- built_in_data_space(case[[1]] + case[[2]] + tr$x() + tr$y(), stat)
         info <- paste(stat, name)
         expect_equal(nrow(got), nrow(base), info = info)
-        cols <- intersect(c("x", "y", "ymin", "ymax"), names(base))
-        if (stat %in% c("StatECDFBand", "StatECHFBand", "StatECDFKMBand",
-                        "StatEQFBand")) {
-          cols <- setdiff(cols, "y") # filled in by the ribbon
-        }
+        cols <- intersect(c("x", "y", "ymin", "ymax", "qq_x", "qq_ymin", "qq_ymax"),
+                          names(base))
+        if (grepl("Band", stat)) cols <- setdiff(cols, "y") # filled in by the ribbon
         sorted <- function(df) {
           m <- as.matrix(df[cols])
           m[m == 0] <- 0
@@ -293,6 +326,49 @@ test_that("every source gives the same distribution functions", {
       expect_equal(derive("as_hf_1d")(x), h(x), tolerance = 1e-3, info = info)
     }
   }
+})
+
+test_that("derived functions are right at and beyond the ends of the support", {
+  a <- 2
+  b <- 3
+  s <- c(0, 1)
+  pdf <- function(x) dbeta(x, a, b)
+  cdf <- function(x) pbeta(x, a, b)
+  qf <- function(p) qbeta(p, a, b)
+  sf <- function(x) pbeta(x, a, b, lower.tail = FALSE)
+  hf <- function(x) pdf(x) / sf(x)
+  x <- c(-Inf, -1, 0, 0.3, 0.8, 1, 2, Inf, NA)
+
+  for (f in list(pdf_to_cdf(pdf, support = s), qf_to_cdf(qf, support = s),
+                 hf_to_cdf(hf, support = s), survival_to_cdf(sf))) {
+    expect_equal(f(x), cdf(x), tolerance = 1e-6)
+  }
+  expect_equal(pdf_to_survival(pdf, support = s)(x), sf(x), tolerance = 1e-8)
+  expect_equal(chf_to_survival(function(x) -log(sf(x)))(x), sf(x))
+  for (f in list(hf_to_chf(hf, support = s), survival_to_chf(sf))) {
+    expect_equal(f(x), -log(sf(x)), tolerance = 1e-8)
+  }
+  expect_equal(hf_to_pdf(hf, support = s)(x), pdf(x), tolerance = 1e-8)
+  # One-sided differences at the end points are good to about 1e-4.
+  finite <- is.finite(x)
+  expect_equal(cdf_to_pdf(cdf, support = s)(x[finite]), pdf(x[finite]), tolerance = 1e-4)
+  below_one <- c(-1, 0, 0.3, 0.8)
+  expect_equal(survival_to_hf(sf, support = s)(below_one), hf(below_one), tolerance = 1e-4)
+  expect_equal(cdf_to_qf(cdf, support = s)(c(0, 0.2, 0.5, 1, NA)), qf(c(0, 0.2, 0.5, 1, NA)),
+               tolerance = 1e-8)
+})
+
+test_that("a CDF is inverted wherever its mass lies", {
+  p <- c(1e-6, 0.01, 0.5, 0.99, 1 - 1e-6)
+  for (mean in c(-1e6, -300, -5, 0, 5, 300, 1e6)) {
+    for (sd in c(1, 40)) {
+      q <- cdf_to_qf(function(x) pnorm(x, mean, sd))(p)
+      expect_equal((q - mean) / sd, qnorm(p), tolerance = 1e-5)
+    }
+  }
+  expect_equal(cdf_to_qf(pexp, support = c(0, Inf))(p), qexp(p), tolerance = 1e-6)
+  expect_equal(cdf_to_qf(function(x) pexp(-x, lower.tail = FALSE), support = c(-Inf, 0))(p),
+               -qexp(p, lower.tail = FALSE), tolerance = 1e-6)
 })
 
 test_that("every discrete source gives the same steps and shading", {
@@ -428,6 +504,33 @@ test_that("a censored observation after the last event changes no estimate", {
   a <- .tabulate_km(time, status, na.rm = FALSE)
   b <- .tabulate_km(c(1, 2, 3, 50), status, na.rm = FALSE)
   expect_equal(a, b)
+})
+
+test_that("bands of a sample with one distinct value are complete", {
+  eps <- dkw_halfwidth(6, 0.95)
+  d <- data.frame(x = rep(2, 6))
+  ecdf_band <- StatECDFBand$compute_group(d, no_scales)
+  expect_equal(unique(ecdf_band$ymin), c(0, 1 - eps))
+  expect_equal(unique(ecdf_band$ymax), c(eps, 1))
+  echf_band <- StatECHFBand$compute_group(d, no_scales)
+  expect_equal(unique(echf_band$ymin), c(0, -log(eps)))
+  expect_equal(unique(echf_band$ymax), c(-log(1 - eps), Inf))
+  eqf_band <- StatEQFBand$compute_group(d, no_scales)
+  expect_setequal(eqf_band$ymin, c(-Inf, 2))
+  expect_setequal(eqf_band$ymax, c(2, Inf))
+  expect_equal(range(eqf_band$x), c(0, 1))
+})
+
+test_that("diagnostic bands of a single observation use n = 1", {
+  d <- data.frame(x = 0.3)
+  eps <- dkw_halfwidth(1, 0.5)
+  pp <- StatPPPlotBand$compute_group(d, no_scales, level = 0.5)
+  expect_equal(pp$ymin, pmax(0, pp$x - eps))
+  sp <- StatSPPlotBand$compute_group(d, no_scales, level = 0.5)
+  expect_equal(sp$ymin, sp_transform(pmax(0, pp$x - eps)))
+  qq <- StatQQPlotBand$compute_group(d, no_scales, level = 0.5, fun = qunif)
+  expect_equal(unique(qq$n), 1)
+  expect_false(anyNA(qq$ymin))
 })
 
 test_that("the EQF inverts the ECDF, and so do their bands", {

@@ -541,3 +541,34 @@ test_that("a window that starts inside the distribution draws the right first st
   )$data[[1]]
   expect_equal(d$y_prev[1], 1 - pbinom(7, 20, 0.5))
 })
+
+test_that("discrete HDR levels are validated one by one", {
+  mass <- c(0.1, 0.2, 0.4, 0.3)
+  for (bad in list("0.5", numeric(0), c(0.5, NA), c(0, 0.5), c(-0.1, 0.5),
+                   c(0.5, 1), c(0.5, 1.2))) {
+    expect_error(discrete_hdr_probs(mass, bad), "strictly between 0 and 1")
+  }
+  # Levels are sorted and deduplicated.
+  expect_equal(discrete_hdr_probs(mass, c(0.9, 0.4, 0.4)),
+               discrete_hdr_probs(mass, c(0.4, 0.9)))
+})
+
+test_that("discrete HDRs are relative to the mass that is supplied", {
+  mass <- c(1, 2, 4, 3)
+  expect_equal(discrete_hdr_probs(mass / 20, c(0.4, 0.9)),
+               discrete_hdr_probs(mass / 10, c(0.4, 0.9)))
+  # One level that is met exactly does not hide one that is not.
+  expect_message(discrete_hdr_probs(mass / 10, c(0.4, 0.8)), "not achievable")
+  expect_no_message(discrete_hdr_probs(mass / 10, c(0.4, 0.9)))
+})
+
+test_that("a probability beyond the declared support warns", {
+  mass <- c(0.3, 0.3)
+  expect_warning(pmf_shade_index(mass, p = 0.7), "not attainable")
+  expect_no_warning(pmf_shade_index(mass, p = 0.6))
+  # The last atom is shaded in place of a quantile that is never reached.
+  expect_equal(
+    suppressWarnings(pmf_shade_index(mass, p_lower = 0.8, p_upper = 0.9)),
+    c(FALSE, TRUE)
+  )
+})

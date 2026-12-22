@@ -8,6 +8,7 @@ that one kind of check shares with the code is caught by another.
 |---|---|---|---|
 | Unit tests | Does a known input give the known output? | `tests/testthat/` | every check |
 | Invariance tests | Do relations that must hold between outputs hold? | `tests/testthat/test-invariance.R` | every check |
+| Drawing tests | Does the finished picture show the function? | `tests/testthat/test-drawn-steps.R` | every check |
 | Exact specification | Does the code agree with the textbook definition, evaluated in exact arithmetic? | `lean/Oracle.lean`, `tests/testthat/test-lean-oracle.R` | every check |
 | Coverage simulation | Do the confidence bands hold their level? | `inst/verification/coverage.R` | small version every check; full version monthly |
 | Mutation testing | Would the tests notice an error? | `inst/verification/mutation-test.R` | by hand, after changes to the statistics |
@@ -19,6 +20,12 @@ the data must not change the picture. Every route to the same distribution must
 give the same curve. A log axis must show the same numbers as a linear one.
 Without censoring, the Kaplan-Meier curve must equal one minus the empirical
 CDF. No reference values are needed, so the tests can cover many cases.
+
+## Drawing tests
+
+The tests above look at the data behind a plot. These build the plot, read every
+segment and circle of a step function back from the graphical objects, and
+compare them with the function, on ordinary, square-root and reversed axes.
 
 ## Exact specification
 
@@ -64,3 +71,9 @@ Rscript inst/verification/mutation-test.R "^.tabulate_km$" # one function
 ```
 
 A change that no test notices is a gap in the tests, or a change without effect.
+In December 2026 the tests noticed about three in four of 1,593 changes. The others
+were read one by one, and tests were added where they showed a gap. What is left
+is mostly without effect: `<` for `<=` between numbers that are never equal, or a
+guard whose case is caught again later. The rest are tolerances, grid sizes and
+search heuristics, which the tests hold to their accuracy but not to their exact
+values. A complete run takes about half an hour on ten cores.

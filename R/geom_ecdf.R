@@ -434,9 +434,10 @@ StatEQFBand <- ggproto("StatEQFBand", Stat,
     }
 
     # The limits Q_n(p - eps) and Q_n(p + eps) jump where p -/+ eps crosses a
-    # value of F_n. Those values include 0, where the lower limit leaves -Inf.
+    # value of F_n. Those values run from 0, where the lower limit leaves -Inf,
+    # to 1.
     levels_n <- c(0, p_vals)
-    p_breaks <- c(0, 1, levels_n - eps, levels_n, levels_n + eps)
+    p_breaks <- c(levels_n - eps, levels_n, levels_n + eps)
     p_breaks <- sort(unique(p_breaks[p_breaks >= 0 & p_breaks <= 1]))
     # Between two breaks the limits are constant, so the midpoint gives them.
     p_eval <- c(utils::head(p_breaks, -1L) + diff(p_breaks) / 2, 1)

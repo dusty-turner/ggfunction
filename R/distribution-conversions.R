@@ -463,7 +463,7 @@ survival_to_chf <- function(survival_fun) {
       warned <<- TRUE
       cli::cli_warn("Survival values greater than 1 were produced while deriving cumulative hazard.")
     }
-    ifelse(s <= 0, Inf, -log(s))
+    -log(pmax(s, 0)) # round-off can put a small survival value below zero
   }
   tag_distribution_route(out, "survival->chf", approximate = FALSE)
 }

@@ -45,6 +45,9 @@ test_that("round-off at a flat top does not count as modes", {
     sort(locate_modes(function(x) dnorm(x, -2, 0.1) + dnorm(x, 40, 3), c(-Inf, Inf))),
     c(-2, 40), tolerance = 1e-6
   )
+  # Broad peaks with little between them still count one by one.
+  waves <- locate_modes(function(x) 1 + 0.1 * sin(4 * pi * x), c(0, 1))
+  expect_equal(waves[1:2], c(0.125, 0.625), tolerance = 1e-6)
   # Both edges of a plateau do, to within the spacing of the scan.
   expect_equal(sort(locate_modes(function(x) dunif(x, 3, 5), c(-Inf, Inf))), c(3, 5),
                tolerance = 0.02)

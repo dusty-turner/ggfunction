@@ -48,6 +48,60 @@ test_that("the KM band covers only event times inside ep_range", {
   }
 })
 
+test_that("the KM band needs two events in its domain", {
+  # Without censoring the four events have a(t) = 0.25, 0.5, 0.75 and 1.
+  tab <- .tabulate_km(1:4, rep(1L, 4), na.rm = FALSE)
+  expect_equal(.km_ep_band(tab, ep_range = c(0.3, 0.8))$x, c(2, 3))
+  # An event at an end point of the domain belongs to it.
+  expect_equal(.km_ep_band(tab, ep_range = c(0.5, 0.75))$x, c(2, 3))
+  expect_equal(nrow(.km_ep_band(tab, ep_range = c(0.3, 0.6))), 0)
+})
+
+test_that("Nelson-Aalen intervals are H -/+ z sqrt(sum d / n^2)", {
+  time <- c(2, 2, 3, 5, 5, 5, 7, 8)
+  status <- c(1, 0, 1, 1, 1, 0, 0, 1)
+  # Events at 2, 3, 5 and 8, with 8, 6, 5 and 1 at risk.
+  hazard <- cumsum(c(1 / 8, 1 / 6, 2 / 5, 1))
+  se <- sqrt(cumsum(c(1 / 8^2, 1 / 6^2, 2 / 5^2, 1)))
+  for (level in c(0.5, 0.95)) {
+    z <- qnorm((1 + level) / 2)
+    d <- StatECHFNAInterval$compute_group(
+      data.frame(x = time, status = status), list(x = NULL, y = NULL), level = level
+    )
+    expect_equal(d$x, c(2, 3, 5, 8))
+    expect_equal(d$ymin, pmax(0, hazard - z * se))
+    expect_equal(d$ymax, hazard + z * se)
+  }
+})
+
+test_that("curves without events are flat over the follow-up", {
+  no_scales <- list(x = NULL, y = NULL)
+  d <- data.frame(x = c(3, 1, 2), status = 0)
+  km <- StatECDFKM$compute_group(d, no_scales)
+  expect_equal(km$x, c(1, 3))
+  expect_equal(km$survival, c(1, 1))
+  na <- StatECHFNA$compute_group(d, no_scales)
+  expect_equal(na$x, c(1, 3))
+  expect_equal(na$y, c(0, 0))
+  for (out in list(km, na)) {
+    expect_false(any(out$jump))
+    expect_equal(out$y_prev, out$y)
+  }
+  expect_equal(nrow(StatECDFKM$compute_group(d[1, ], no_scales)), 1)
+  expect_equal(nrow(StatECHFNA$compute_group(d[1, ], no_scales)), 1)
+  expect_equal(StatCensorMarks$compute_group(d, no_scales)$x, c(1, 2, 3))
+})
+
+test_that("unusable censored observations are dropped with one warning", {
+  d <- data.frame(x = c(1, 2, NA, 4, Inf), status = c(1, NA, 0, 0, 0))
+  expect_warning(marks <- .censoring_times(d$x, d$status, na.rm = FALSE), "Removed 3")
+  expect_equal(marks, 4)
+  expect_no_warning(.censoring_times(d$x, d$status, na.rm = TRUE))
+  expect_no_warning(.censoring_times(c(1, 4), c(1, 0), na.rm = FALSE))
+  expect_equal(.observed_time_range(d$x, d$status), c(1, 4))
+  expect_null(.observed_time_range(c(NA, 1), c(1, NA)))
+})
+
 test_that("ep_range = NULL uses every event time with a finite variance", {
   d <- data.frame(x = 1:5, status = rep(1L, 5), group = 1)
   band <- StatECDFKMBand$compute_group(
@@ -64,8 +118,14 @@ test_that("the EP critical value matches its reference and rejects bad domains",
   expect_equal(.ep_critical_value(0.2, 0.8, 0.05), 2.90292769, tolerance = 1e-8)
   expect_error(.ep_critical_value(0.8, 0.2, 0.05), "0 < a_L < a_U < 1")
   expect_error(.ep_critical_value(0.5, 0.5, 0.05), "0 < a_L < a_U < 1")
-  expect_error(validate_ep_range(c(0.8, 0.2)), "ep_range")
-  expect_error(validate_ep_range(c(0, 0.5)), "ep_range")
+  for (bad in list(c(0.8, 0.2), c(0.5, 0.5), c(0, 0.5), c(0.5, 1), c(NA, 0.5),
+                   c(0.5, Inf), 0.5, c(0.1, 0.5, 0.9), c("0.1", "0.9"))) {
+    expect_error(validate_ep_range(bad), "ep_range")
+  }
+  expect_equal(validate_ep_range(c(0.1, 0.9)), c(0.1, 0.9))
+  for (bad in list(c(0, 0.5), c(0.5, 1), c(NA, 0.5), c(0.5, Inf))) {
+    expect_error(.ep_critical_value(bad[1], bad[2], 0.05), "0 < a_L < a_U < 1")
+  }
   expect_error(geom_ecdf_km(ep_range = c(0.9, 0.1)), "ep_range")
 })
 

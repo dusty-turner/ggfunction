@@ -265,3 +265,21 @@ test_that("fun-path final boundary reaches 1 and matches the cdf path", {
   # Same distribution, same support, same final boundary regardless of path.
   expect_equal(tail(via_fun$p, 1), tail(via_cdf$p, 1))
 })
+
+test_that("a quantile function on an unusual support gets the right steps", {
+  # Four atoms at 0.25, 0.75, 1.25 and 1.75, so integers cannot be assumed.
+  q <- function(p) qbinom(p, 3, 0.5) / 2 + 0.25
+  atoms <- c(0.25, 0.75, 1.25, 1.75)
+  steps <- function(...) {
+    StatQFDiscrete$compute_group(data.frame(group = 1), list(x = NULL, y = NULL),
+                                 fun = q, ...)
+  }
+  # Without a declared support the steps are located on a grid.
+  expect_warning(grid <- steps(), "grid approximation")
+  expect_equal(grid$q, atoms)
+  expect_equal(grid$p_right, pbinom(0:3, 3, 0.5), tolerance = 5e-4)
+  # With one they are exact, in whatever order it is given.
+  exact <- steps(support = c(1.25, 0.25, 1.75, 0.75, 0.25))
+  expect_equal(exact$q, atoms)
+  expect_equal(exact$p_right, pbinom(0:3, 3, 0.5), tolerance = 1e-9)
+})

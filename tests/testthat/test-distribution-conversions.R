@@ -129,3 +129,18 @@ test_that("an origin at or above the upper support endpoint aborts", {
     "origin"
   )
 })
+
+test_that("invalid sources stay visible in what is derived from them", {
+  # A decreasing "CDF" gives a negative density, which later checks report.
+  # Slopes that round-off could produce are zero.
+  expect_equal(cdf_to_pdf(function(x) 1 - pnorm(x))(0:1), -dnorm(0:1), tolerance = 1e-6)
+  expect_identical(cdf_to_pdf(function(x) 1 - 1e-9 * x)(0:1), c(0, 0))
+
+  chf <- survival_to_chf(function(x) c(1, 0.5, 0, -1e-17, NA)[x])
+  expect_no_warning(h <- chf(1:5))
+  expect_equal(h, c(0, log(2), Inf, Inf, NA))
+  # One warning for a survival function above 1, not one per call.
+  chf <- survival_to_chf(function(x) c(1.5, 0.5)[x])
+  expect_warning(chf(1:2), "greater than 1")
+  expect_no_warning(chf(1:2))
+})
