@@ -439,7 +439,7 @@ StatEQFBand <- ggproto("StatEQFBand", Stat,
     p_breaks <- c(0, 1, levels_n - eps, levels_n, levels_n + eps)
     p_breaks <- sort(unique(p_breaks[p_breaks >= 0 & p_breaks <= 1]))
     # Between two breaks the limits are constant, so the midpoint gives them.
-    p_eval <- c(head(p_breaks, -1L) + diff(p_breaks) / 2, 1)
+    p_eval <- c(utils::head(p_breaks, -1L) + diff(p_breaks) / 2, 1)
 
     band <- .expand_step_ribbon(data.frame(
       x    = p_breaks,

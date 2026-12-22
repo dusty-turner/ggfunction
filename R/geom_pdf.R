@@ -769,7 +769,7 @@ GeomPDF <- ggproto("GeomPDF", GeomArea,
       if (!any(in_shade, na.rm = TRUE)) next
       runs <- rle(in_shade)
       idx_end <- cumsum(runs$lengths)
-      idx_start <- c(1L, head(idx_end, -1L) + 1L)
+      idx_start <- c(1L, utils::head(idx_end, -1L) + 1L)
 
       for (i in seq_along(runs$values)) {
         if (!runs$values[i]) next

@@ -43,6 +43,9 @@ against a relation that must hold; the checks are now part of the test suite
   value of the Kaplan-Meier band no longer fails at levels of 0.5 or less.
 * A quantile function that decreases, such as an upper-tail quantile function,
   is now rejected instead of being inverted to a wrong CDF.
+* Layers work without attaching the package. Several of them, such as
+  `ggfunction::geom_ecdf()` and `ggfunction::geom_cdf_discrete()`, failed with
+  "object 'Geom' not found" unless ggplot2 was attached.
 
 ## Correctness overhaul
 

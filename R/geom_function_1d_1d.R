@@ -4,7 +4,7 @@
 #' as a line (like [ggplot2::geom_function()]) with an optional shaded region between two x-values.
 #'
 #' @inheritParams ggplot2::geom_function
-#' @importFrom ggplot2 ggproto Stat GeomArea GeomPath
+#' @importFrom ggplot2 ggproto Stat Geom GeomArea GeomLine GeomPath GeomSegment
 #' @param fun A function to compute. The function must accept a numeric vector as its first argument.
 #' @param n Number of points at which to evaluate `fun`. Defaults to 101.
 #' @param args A named list of additional arguments to pass to `fun`.
