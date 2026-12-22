@@ -40,16 +40,22 @@
 #' @param n Number of points at which to evaluate. Defaults to 101.
 #' @param args A named list of additional arguments to pass to `fun`,
 #'   `hf_fun`, `cdf_fun`, `pdf_fun`, `survival_fun`, or `qf_fun`.
-#' @param xlim A numeric vector of length 2 giving the x-range.
+#' @param xlim A numeric vector of length 2 giving the x-range over which to
+#'   draw the cumulative hazard, in data coordinates. If the axis goes further, the curve
+#'   stops at `xlim`. If `xlim` is the whole axis, or is not given, the curve
+#'   fills the panel. See the section on how far the curve runs.
 #' @param support A numeric vector of length 2 giving the computational support
 #'   of the distribution. Defaults to `c(-Inf, Inf)`. It is used for
-#'   PDF-to-CDF and hazard integrations.
+#'   PDF-to-CDF and hazard integrations. Below it the cumulative hazard is 0,
+#'   and above it infinite.
 #' @param check Logical; if `TRUE`, issue a diagnostic when the computed
 #'   cumulative hazard values are negative or not monotonically
 #'   non-decreasing. Use `FALSE` to suppress this check.
 #' @param check_tol Numeric tolerance used by the cumulative hazard validity
 #'   check.
 #' @param ... Other parameters passed on to [ggplot2::layer()].
+#'
+#' @inheritSection geom_pdf How far the curve runs
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -206,6 +212,10 @@ StatCHF <- ggproto("StatCHF", Stat,
       y = scale_forward(scales$y, cumhazard_raw),
       cumhazard = cumhazard_raw
     )
+    out <- stat_insert_boundary_rows(
+      out, support_edges(validate_support_1d(support)), fun_injected,
+      x_scale = scales$x, y_scale = scales$y, value_col = "cumhazard"
+    )
     # Cumulative hazards train on the raw zero baseline only when it is
     # finite in the active transformation domain.
     baseline <- resolve_stat_baseline(scales$y, 0)
@@ -219,18 +229,28 @@ StatCHF <- ggproto("StatCHF", Stat,
 GeomCHF <- ggproto("GeomCHF", GeomPath,
   draw_panel = function(self, data, panel_params, coord, arrow = NULL,
                         lineend = "butt", linejoin = "round", linemitre = 10,
-                        na.rm = FALSE
+                        na.rm = FALSE, fun = NULL, hf_fun = NULL,
+                        cdf_fun = NULL, pdf_fun = NULL, survival_fun = NULL,
+                        qf_fun = NULL, hf_lower = -Inf, xlim = NULL,
+                        support = c(-Inf, Inf), n = 101, args = NULL
                         ) {
 
-    x_vals <- data$x
-    y_vals <- data$y
+    data <- extend_curve(
+      data, panel_params, coord,
+      as_chf_1d(
+        fun = fun, hf_fun = hf_fun, cdf_fun = cdf_fun, pdf_fun = pdf_fun,
+        survival_fun = survival_fun, qf_fun = qf_fun, args = args,
+        support = support, hf_lower = hf_lower, hint = range(data$x_eval)
+      ),
+      value_col = "cumhazard", plausible = "cumulative", n = n, xlim = xlim,
+      stop_at_jumps = TRUE, at = validate_support_1d(support)
+    )
 
-    # Remove NaN/Inf values (e.g. -log(0) at boundary)
-    valid <- is.finite(y_vals)
-    valid_data <- data[valid, , drop = FALSE]
-
+    # H = -log(S) is infinite where S is zero, at the end of the support. But a
+    # survival probability computed as 1 - F also becomes zero when it is lost
+    # to round-off, at about 1e-16 or H = 36. That is not the end of anything.
     ggproto_parent(GeomPath, self)$draw_panel(
-      valid_data, panel_params, coord,
+      drop_undrawable(data, "cumhazard", round_off = 30), panel_params, coord,
       arrow = arrow,
       lineend = lineend, linejoin = linejoin, linemitre = linemitre,
       na.rm = na.rm

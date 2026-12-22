@@ -582,9 +582,10 @@ StatEPMF <- ggproto("StatEPMF", Stat,
 #' confidence band (defaulting to 95%) is drawn using a monotone transformation
 #' of the DKW inequality.
 #'
-#' The final observation, where \eqn{\hat{F}_n(x) = 1} and
-#' \eqn{\hat{H}_n(x) = \infty}, is dropped so the step function extends to the
-#' right panel edge at the last finite value.
+#' At the largest observation \eqn{\hat{F}_n(x) = 1} and
+#' \eqn{\hat{H}_n(x) = \infty}, so the curve jumps off the top of the panel and
+#' ends there. The band goes on to the right panel edge: its lower limit is
+#' finite, and it holds beyond the largest observation too.
 #'
 #' The simultaneous confidence band transforms the DKW bounds on the CDF to the
 #' cumulative hazard scale. The half-width on the CDF scale is
@@ -613,9 +614,9 @@ StatEPMF <- ggproto("StatEPMF", Stat,
 #' These are calculated by the `stat` part of the layer and can be accessed
 #' with [ggplot2::after_stat()].
 #' \describe{
-#'   \item{`after_stat(x)`}{Distinct observed sample values except the final
-#'   value when the empirical cumulative hazard would be infinite.}
-#'   \item{`after_stat(y)`}{Empirical cumulative hazard values.}
+#'   \item{`after_stat(x)`}{Distinct observed sample values.}
+#'   \item{`after_stat(y)`}{Empirical cumulative hazard values, infinite at the
+#'   largest observation.}
 #'   \item{`after_stat(ymin)` and `after_stat(ymax)`}{Lower and upper confidence
 #'   band limits when `conf_int = TRUE`.}
 #' }
@@ -729,14 +730,13 @@ StatECHF <- ggproto("StatECHF", Stat,
     orientation <- scale_orientation(scales$x, data$x)
     df <- .tabulate_empirical(orientation * data$x, na.rm = na.rm)
     if (nrow(df) == 0L) return(data.frame(x = numeric(0), y = numeric(0)))
-    # Drop the last row: F_n(x_(n)) = 1, so H = -log(0) = Inf.
-    df <- df[-nrow(df), , drop = FALSE]
-    if (nrow(df) == 0L) return(data.frame(x = numeric(0), y = numeric(0)))
+    # At the largest observation F_n = 1, so H = -log(0) = Inf: the curve jumps
+    # off the panel there and has no value after it.
     h <- -log1p(-df$cdf)
     prev <- c(0, h[-length(h)])
     out <- data.frame(
       x = orientation * df$x,
-      y = scale_forward(scales$y, h),
+      y = scale_forward_limit(scales$y, h),
       cumhazard = h,
       y_prev = scale_forward(scales$y, prev)
     )
@@ -816,7 +816,7 @@ GeomECHFBandRibbon <- ggproto("GeomECHFBandRibbon", GeomRibbon,
   draw_group = function(self, data, panel_params, coord, ...) {
     inf_upper <- is.infinite(data$ymax) & data$ymax > 0
     if (any(inf_upper)) {
-      data$ymax[inf_upper] <- panel_params$y.range[2]
+      data$ymax[inf_upper] <- panel_extent(panel_params, coord, "y")[2]
     }
     ggproto_parent(GeomRibbon, self)$draw_group(data, panel_params, coord, ...)
   }

@@ -8,22 +8,15 @@ test_that("StatECHF computes correct values", {
   )
   # cdf = (0.25, 0.5, 0.75, 1.0)
   # H   = (-log(0.75), -log(0.5), -log(0.25), Inf)
-  # Last row (cdf=1 -> H=Inf) is dropped
-  expect_equal(nrow(result), 3)
-  expect_equal(result$x, c(1, 2, 3))
-  expect_equal(result$y, -log(1 - c(0.25, 0.5, 0.75)))
+  expect_equal(result$x, c(1, 2, 3, 4))
+  expect_equal(result$y, -log(1 - c(0.25, 0.5, 0.75, 1)))
+  expect_equal(result$y_prev, c(0, result$y[1:3]))
 })
 
-test_that("StatECHF drops Inf boundary", {
-  result <- StatECHF$compute_group(
-    data = data.frame(x = c(1, 2, 3, 4, 5)),
-    scales = list(),
-    na.rm = FALSE
-  )
-  # 5 distinct values, last one (cdf=1) is dropped
-
-  expect_equal(nrow(result), 4)
-  expect_true(all(is.finite(result$y)))
+test_that("the infinite last value does not reach the y scale", {
+  p <- ggplot(data.frame(x = 1:5), aes(x)) + geom_echf(conf_int = FALSE)
+  limits <- ggplot_build(p)$layout$panel_scales_y[[1]]$get_limits()
+  expect_equal(limits, c(0, -log(1 - 0.8)))
 })
 
 test_that("StatECHF returns empty for empty data", {
@@ -41,8 +34,12 @@ test_that("StatECHF handles single observation", {
     scales = list(),
     na.rm = FALSE
   )
-  # n=1: cdf=1, H=Inf -> all filtered -> empty
-  expect_equal(nrow(result), 0)
+  # H is 0 before the observation and infinite from there on
+  expect_equal(result$y, Inf)
+  expect_equal(result$y_prev, 0)
+  expect_silent(ggplotGrob(
+    ggplot(data.frame(x = 5), aes(x)) + geom_echf(conf_int = FALSE)
+  ))
 })
 
 test_that("StatECHF handles ties", {
@@ -52,10 +49,8 @@ test_that("StatECHF handles ties", {
     na.rm = FALSE
   )
   # 3 distinct values: cdf = (0.4, 0.8, 1.0)
-  # Last (cdf=1) is dropped -> 2 rows
-  expect_equal(nrow(result), 2)
-  expect_equal(result$x, c(1, 2))
-  expect_equal(result$y, -log(1 - c(0.4, 0.8)))
+  expect_equal(result$x, c(1, 2, 3))
+  expect_equal(result$y, -log(1 - c(0.4, 0.8, 1)))
 })
 
 # ── StatECHFBand ──────────────────────────────────────────────────────────────

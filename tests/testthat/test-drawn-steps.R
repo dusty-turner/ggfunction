@@ -35,7 +35,8 @@ drawn_steps <- function(p, stat) {
 # `f` is the function on the x axis of the plot, `atoms` are the places where
 # it jumps, and `ends` are the first and last x where it should be drawn
 # (NULL: the panel edges). `f` takes its value at an atom from the right, or
-# from the left for quantile functions.
+# from the left for quantile functions. Where it becomes infinite there is no
+# closed circle.
 expect_drawn <- function(steps, f, atoms, ends = NULL, info = NULL) {
   tr <- steps$x_scale
   # Just inside both ends of every piece. Expansion can push the panel edge out
@@ -64,6 +65,7 @@ expect_drawn <- function(steps, f, atoms, ends = NULL, info = NULL) {
   # Each jump has a closed circle at the value and an open one at the limit.
   gap <- min(diff(sort(atoms))) / 20
   expect_circles <- function(circles, side) {
+    atoms <- atoms[is.finite(f(atoms + side * gap))]
     k <- vapply(circles$x, function(x) which.min(abs(atoms - x)), 1L)
     expect_equal(sort(k), seq_along(atoms), info = info)
     expect_equal(circles$x, atoms[k], tolerance = 1e-8, info = info)
@@ -104,10 +106,9 @@ test_that("empirical step curves are drawn where they should be", {
     s <- step_axes[[axis]]
     expect_drawn(drawn_steps(whole + geom_ecdf(conf_int = FALSE) + s, "StatECDF"),
                  ecdf_x, values, info = paste("ecdf", axis))
-    # Drawn at its last finite value beyond the last observation.
+    # Infinite from the last observation on.
     expect_drawn(drawn_steps(whole + geom_echf(conf_int = FALSE) + s, "StatECHF"),
-                 function(t) echf_x(pmin(t, last - 0.1)), values[-length(values)],
-                 info = paste("echf", axis))
+                 echf_x, values, ends = c(NA, last), info = paste("echf", axis))
     # Estimates from censored data end with the follow-up.
     expect_drawn(
       drawn_steps(censored + geom_ecdf_km(conf_int = FALSE) + s, "StatECDFKM"),
@@ -118,6 +119,38 @@ test_that("empirical step curves are drawn where they should be", {
       na, events, ends = c(NA, last), info = paste("na", axis)
     )
   }
+})
+
+test_that("a survival curve that reaches zero stays there", {
+  d <- data.frame(x = c(1, 2, 3, 5), status = c(1, 0, 1, 1))
+  km <- function(t) vapply(t, function(u) prod(c(3 / 4, 1 / 2, 0)[c(1, 3, 5) <= u]), 0)
+  for (axis in names(step_axes)) {
+    p <- ggplot(d, aes(x = x, status = status)) +
+      geom_ecdf_km(conf_int = FALSE) + step_axes[[axis]]
+    expect_drawn(drawn_steps(p, "StatECDFKM"), km, c(1, 3, 5), info = axis)
+  }
+  # Without censoring this makes it the complement of the ECDF.
+  d$status <- 1
+  p <- ggplot(d, aes(x = x, status = status)) + geom_ecdf_km(conf_int = FALSE)
+  sf <- function(t) vapply(t, function(u) mean(d$x > u), 0)
+  expect_drawn(drawn_steps(p, "StatECDFKM"), sf, d$x)
+})
+
+test_that("a mapped y moves both ends of every jump", {
+  f <- function(x) pbinom(floor(x + 1e-9), 5, 0.4)
+  layer <- function(mapping) {
+    ggplot() + geom_cdf_discrete(mapping, fun = pbinom,
+      args = list(size = 5, prob = 0.4), xlim = c(1, 5))
+  }
+  expect_drawn(drawn_steps(layer(aes(y = after_stat(cdf * 100))), "StatCDFDiscrete"),
+               function(x) 100 * f(x), 1:5)
+  expect_drawn(drawn_steps(layer(aes(y = after_stat(1 - cdf))), "StatCDFDiscrete"),
+               function(x) 1 - f(x), 1:5)
+  # A mapping that is not linear cannot be applied to the value before the
+  # first atom, so nothing is drawn there.
+  steps <- drawn_steps(layer(aes(y = after_stat(cdf^2))), "StatCDFDiscrete")
+  expect_equal(min(steps$from), 1)
+  expect_equal(nrow(steps$open), 4)
 })
 
 test_that("theoretical step curves are drawn where they should be", {
@@ -140,7 +173,40 @@ test_that("theoretical step curves are drawn where they should be", {
                   "StatSurvivalDiscrete"),
       sf, atoms, info = paste("survival", axis)
     )
+    # On a wider axis the curve stops at the next atom, where it changes.
+    wide <- ggplot(data.frame(x = c(0.5, 8)), aes(x)) + geom_blank(aes(y = 0.5)) + s
+    expect_drawn(
+      drawn_steps(wide + geom_cdf_discrete(fun = pbinom, args = args, xlim = c(2, 6)),
+                  "StatCDFDiscrete"),
+      cdf, atoms, ends = c(1, 7), info = paste("wide cdf", axis)
+    )
+    expect_drawn(
+      drawn_steps(wide + geom_survival_discrete(cdf_fun = pbinom, args = args,
+                                                xlim = c(2, 6)),
+                  "StatSurvivalDiscrete"),
+      sf, atoms, ends = c(1, 7), info = paste("wide survival", axis)
+    )
+    # The next atom is the next value of `support`, not the next integer.
+    expect_drawn(
+      drawn_steps(wide + geom_cdf_discrete(
+        fun = function(x) findInterval(x, c(1, 2, 4, 5, 7.5)) / 5,
+        support = c(1, 2, 4, 5, 7.5), xlim = c(2, 5)), "StatCDFDiscrete"),
+      function(x) findInterval(x + 1e-9, c(1, 2, 4, 5, 7.5)) / 5,
+      c(2, 4, 5), ends = c(1, 7.5), info = paste("support", axis)
+    )
   }
+})
+
+test_that("a windowed step curve runs on where it no longer changes", {
+  wide <- ggplot(data.frame(x = c(-10, 40)), aes(x)) + geom_blank(aes(y = 0.5))
+  # All of the distribution, up to a mass of 1e-9
+  p <- wide + geom_cdf_discrete(fun = ppois, args = list(lambda = 5), xlim = c(0, 25))
+  expect_equal(drawn_extent(p, "StatCDFDiscrete"), c(0, 1), tolerance = 1e-8)
+  # On a log axis the tail keeps falling
+  p <- wide + geom_survival_discrete(cdf_fun = ppois, args = list(lambda = 5),
+                                     xlim = c(0, 25)) + scale_y_log10()
+  steps <- suppressWarnings(drawn_steps(p, "StatSurvivalDiscrete"))
+  expect_equal(max(steps$to), 26)
 })
 
 test_that("quantile step curves are drawn where they should be", {

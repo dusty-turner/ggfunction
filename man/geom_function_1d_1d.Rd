@@ -91,7 +91,9 @@ evaluate the function, in data coordinates. Under a transformed x scale
 the evaluation grid is evenly spaced in panel (transformed) space and the
 function is evaluated at the corresponding data-space values. (This
 deliberately differs from \code{\link[ggplot2:geom_function]{ggplot2::stat_function()}}, which interprets
-\code{xlim} in transformed scale space.)}
+\code{xlim} in transformed scale space.) The function is not evaluated, and the
+curve not drawn, outside of \code{xlim}. Without it the curve fills the panel;
+use \code{+ xlim()} to choose the range of the axis.}
 
 \item{n}{Number of points at which to evaluate \code{fun}. Defaults to 101.}
 

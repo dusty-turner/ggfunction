@@ -177,9 +177,8 @@ hazard function by transforming the empirical CDF:
 
 $$\hat{H}_n(x) = -\log(1 - \hat{F}_n(x)).$$
 
-The final observation, where $\hat{F}_n(x) = 1$ and $\hat{H}_n = \infty$, is
-automatically dropped, and the step function extends to the right panel edge at
-the last finite value.
+At the largest observation $\hat{F}_n(x) = 1$ and $\hat{H}_n = \infty$, so the
+curve jumps off the top of the panel and ends there.
 
 A simultaneous confidence band is derived by applying the monotone
 transformation $H = -\log(1 - F)$ to the DKW bounds on the CDF. Since the DKW

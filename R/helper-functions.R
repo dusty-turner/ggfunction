@@ -703,14 +703,30 @@ discrete_step_segments <- function(x, y, y_prev, x_range) {
   list(hori = hori, vert = vert)
 }
 
+#' Heights just before each jump of a step curve, in panel coordinates.
+#'
+#' Between two atoms that is the height of the earlier one, as drawn. Before the
+#' first atom it is the `y_prev` that the stat reports: 0 for a CDF, or in a
+#' narrowed window the value attained just before it. The user's y mapping has
+#' not been applied to that one yet.
+#' @noRd
+step_start_heights <- function(data, y_scale, baseline_default = 0) {
+  first <- if ("y_prev" %in% names(data)) data$y_prev[1L] else baseline_default
+  raw <- intersect(c("cdf", "survival", "cumhazard"), names(data))
+  if (length(raw) && is.finite(first)) {
+    mapped <- apply_y_mapping(
+      scale_inverse(y_scale, first), data[[raw[1L]]], data$y, y_scale
+    )
+    first <- scale_forward(y_scale, mapped)
+  }
+  c(first, data$y[-nrow(data)])
+}
+
 #' Shared draw_group implementation for the discrete CDF/survival step geoms.
 #'
-#' Consumes stat-provided predecessor metadata (`y_prev`, panel space) so the
-#' first visible step of a narrowed window starts at the true predecessor
-#' value; falls back to `baseline_default` (panel space) for stats
-#' that do not provide metadata. Unshaded pieces are dimmed multiplicatively
-#'. Non-finite predecessors (a transform-excluded baseline) are
-#' clipped to the visible panel floor with one targeted warning.
+#' Unshaded pieces are dimmed multiplicatively. A curve that starts at zero is
+#' clipped to the visible panel floor, with one targeted warning, when the y
+#' transformation excludes zero. A jump to infinity runs off the panel.
 #' @noRd
 draw_discrete_step_group <- function(data, panel_params, coord,
                                      open_fill = NULL, vert_type = "dashed",
@@ -724,20 +740,14 @@ draw_discrete_step_group <- function(data, panel_params, coord,
   in_shade <- if ("in_shade" %in% names(data)) data$in_shade else rep(TRUE, n)
   jump <- if ("jump" %in% names(data)) data$jump else rep(TRUE, n)
 
-  y_prev <- if ("y_prev" %in% names(data)) {
-    data$y_prev
-  } else {
-    c(baseline_default, data$y[-n])
-  }
-  if (any(!is.finite(y_prev))) {
-    floor_y <- baseline_draw_value(NA_real_, panel_params)
-    y_prev[!is.finite(y_prev)] <- floor_y
+  y_prev <- step_start_heights(
+    data, panel_scale(panel_params, coord, "y"), baseline_default
+  )
+  if (any(is.infinite(y_prev))) {
+    floor_y <- baseline_draw_value(NA_real_, panel_params, coord)
+    y_prev[is.infinite(y_prev)] <- floor_y
   }
 
-  # Empirical stats carry observation-domain anchors: the curve stops at its
-  # own maximum follow-up rather than extending to the panel edge, and
-  # anchors draw no jumps or endpoint circles.
-  has_domain <- "domain_anchor" %in% names(data)
   # Atoms arrive in data order. Under a reversed scale that runs from right
   # to left, so the curve starts at the right panel edge.
   reversed <- if ("x_reversed" %in% names(data)) {
@@ -745,8 +755,12 @@ draw_discrete_step_group <- function(data, panel_params, coord,
   } else {
     n > 1L && data$x[1L] > data$x[n]
   }
-  edges <- if (reversed) rev(panel_params$x.range) else panel_params$x.range
-  if (has_domain) edges[2L] <- data$x[n]
+  edges <- panel_extent(panel_params, coord) %||% range(data$x)
+  if (reversed) edges <- rev(edges)
+  edges <- step_curve_ends(
+    data, edges, y_start = y_prev[1L], y_stop = data$y[n],
+    y_range = panel_extent(panel_params, coord, "y") %||% c(0, 1)
+  )
   segs <- discrete_step_segments(data$x, data$y, y_prev, edges)
 
   data_hori <- data[segs$hori$piece, , drop = FALSE]
@@ -755,14 +769,16 @@ draw_discrete_step_group <- function(data, panel_params, coord,
   data_hori$y <- segs$hori$y
   data_hori$yend <- segs$hori$yend
   data_hori$alpha <- dim_alpha(data_hori$alpha, in_shade[segs$hori$piece])
-  data_hori <- data_hori[data_hori$x != data_hori$xend, , drop = FALSE]
+  data_hori <- data_hori[
+    data_hori$x != data_hori$xend & is.finite(data_hori$y), , drop = FALSE
+  ]
 
   data_vert <- data
   data_vert$xend <- segs$vert$xend
   data_vert$y <- segs$vert$y
   data_vert$yend <- segs$vert$yend
   data_vert$alpha <- dim_alpha(data_vert$alpha, in_shade)
-  data_vert <- data_vert[jump, , drop = FALSE]
+  data_vert <- data_vert[jump & !is.na(data_vert$y), , drop = FALSE]
 
   coord_hori <- coord$transform(data_hori, panel_params)
   coord_vert <- coord$transform(data_vert, panel_params)
@@ -808,6 +824,10 @@ draw_discrete_step_group <- function(data, panel_params, coord,
       )
     )
 
+    coord_vert <- coord_vert[is.finite(data_vert$yend), , drop = FALSE]
+  }
+
+  if (show_points && nrow(coord_vert) > 0L) {
     grobs$closed <- grid::pointsGrob(
       coord_vert$xend, coord_vert$yend,
       pch = coord_vert$shape,

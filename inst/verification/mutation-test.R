@@ -54,6 +54,16 @@ targets <- list(
               "invariance")
   ),
   list(
+    file = "R/curve-extent.R",
+    objects = c("axis_limits", "beyond_support", "support_edges",
+                "lifetime_support", "apply_y_mapping", "plausible_values",
+                "keeps_value", "extend_curve", "extend_side", "last_before_jump",
+                "drop_undrawable", "cut_to_panel", "step_curve_ends",
+                "neighboring_atoms"),
+    tests = c("curve-extent", "geom_pdf$", "geom_cdf$", "drawn-steps",
+              "transformed-scales", "invariance")
+  ),
+  list(
     file = "R/geom_ecdf.R",
     objects = c(".tabulate_empirical", ".expand_step_ribbon", ".place_step_band",
                 "StatECDF", "StatECDFBand", "StatEQF", "StatEQFBand", "StatEPMF",

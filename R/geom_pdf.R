@@ -34,13 +34,15 @@
 #'   density `0`.
 #' @param n Number of points at which to evaluate the density. Defaults to 101.
 #' @param args A named list of additional arguments to pass to `fun`.
-#' @param xlim A numeric vector of length 2 giving the visible x-range over
-#'   which to draw the PDF. Probability calculations use `support`, not the
-#'   displayed interval.
+#' @param xlim A numeric vector of length 2 giving the x-range over which to
+#'   draw the PDF, in data coordinates. If the axis goes further, the curve
+#'   stops at `xlim`. If `xlim` is the whole axis, or is not given, the curve
+#'   fills the panel. See the section on how far the curve runs.
+#'   Probability calculations use `support`, not the displayed interval.
 #' @param support A numeric vector of length 2 giving the computational support
 #'   of the distribution. Defaults to `c(-Inf, Inf)`. It is used for
 #'   normalization checks, PDF-to-CDF integration, CDF-to-quantile inversion,
-#'   and support-aware probability shading.
+#'   and support-aware probability shading. Outside of it the density is 0.
 #' @param fill Fill color for the shaded area.
 #' @param color Line color for the outline of the density curve.
 #' @param linewidth Line width for the outline of the density curve.
@@ -78,6 +80,21 @@
 #'   integrate to 1 over `support`, or when an HDR computation interval omits
 #'   substantial probability mass. Use `FALSE` to suppress these checks.
 #' @param check_tol Numeric tolerance used by the normalization check.
+#'
+#' @section How far the curve runs:
+#' A curve is drawn to the edge of the panel, margins included, unless what it
+#' shows ends before that:
+#'
+#' * It stops at `xlim` if the axis goes further.
+#' * A density or hazard that jumps at the end of its support ends there, like
+#'   the density of an exponential distribution at 0. A hazard or cumulative
+#'   hazard that goes to infinity leaves through the top of the panel.
+#'
+#' For this the function is evaluated a little outside of `xlim`. If a formula
+#' holds only on an interval, declare that interval as `support`. Outside of it
+#' the layer uses the values that are known there, such as 0 for a density and 0
+#' or 1 for a CDF. A formula for a hazard that is shown from time 0 on is taken
+#' to describe lifetimes and is not used before time 0.
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -300,54 +317,32 @@ make_pdf_qf_function <- function(fun = NULL, cdf_fun = NULL,
   )
 }
 
-#' Draw-time regrid: extend the curve over the full visible panel when other
-#' layers or expansion widened it beyond the stat's grid. Geometry only — no
-#' checks and no probability calculations happen here; shading membership is
-#' reconstructed from raw metadata retained by the Stat.
+#' Continue a density to the panel edges, shading included.
+#'
+#' The stat keeps the ends of the shaded region, or the cutoff of the highest
+#' density region, so no probabilities are computed here.
 #' @noRd
-pdf_panel_data <- function(data, panel_params, fun, n = 101,
-                           shade_outside = FALSE, support = c(-Inf, Inf)) {
-  panel_range <- panel_params$x$limits %||% panel_params$x.range
-  if (length(panel_range) != 2L || any(!is.finite(panel_range))) {
-    return(data)
-  }
-  data_range <- range(data$x, na.rm = TRUE)
-  if (isTRUE(all.equal(data_range, panel_range, tolerance = sqrt(.Machine$double.eps)))) {
-    return(data)
-  }
-
-  xseq <- seq(panel_range[1], panel_range[2], length.out = n)
-  x_eval <- scale_inverse(panel_params$x, xseq)
-  y_raw <- fun(x_eval)
-
-  out <- data[rep(1L, n), , drop = FALSE]
-  out$x <- xseq
-  out$x_eval <- x_eval
-  out$y <- scale_forward(panel_params$y, y_raw)
-  out$density <- y_raw
-  if ("ymax" %in% names(out)) out$ymax <- out$y
-
-  hdr_cutoff <- if ("hdr_cutoff" %in% names(data)) data$hdr_cutoff[1] else NA_real_
-  shade_lower <- if ("shade_lower" %in% names(data)) data$shade_lower[1] else NA_real_
-  shade_upper <- if ("shade_upper" %in% names(data)) data$shade_upper[1] else NA_real_
-
-  if (is.finite(hdr_cutoff)) {
-    out <- pdf_shade_hdr(
-      out, fun, hdr_cutoff, look_at = data$x_eval,
-      x_scale = panel_params$x, y_scale = panel_params$y
+extend_pdf_curve <- function(data, panel_params, coord, fun, n = 101,
+                             xlim = NULL, shade_outside = FALSE,
+                             support = c(-Inf, Inf)) {
+  cutoff <- data$hdr_cutoff[1L]
+  bounds <- c(data$shade_lower[1L], data$shade_upper[1L])
+  data <- extend_curve(
+    data, panel_params, coord, fun, "density",
+    plausible = "nonnegative", n = n, xlim = xlim, stop_at_jumps = TRUE,
+    at = if (is.na(cutoff)) bounds else function(x, fun) {
+      pdf_hdr_boundaries(x, fun, cutoff)
+    }
+  )
+  if (!is.na(cutoff)) {
+    data$in_shade <- pdf_in_hdr(data$density, cutoff)
+  } else if (!all(is.na(bounds))) {
+    data$in_shade <- pdf_mark_intervals(
+      data$x_eval,
+      pdf_reconstruct_intervals(bounds[1L], bounds[2L], shade_outside, support)
     )
-  } else if (!is.na(shade_lower) || !is.na(shade_upper)) {
-    intervals <- pdf_reconstruct_intervals(
-      shade_lower, shade_upper, shade_outside, support
-    )
-    boundaries <- c(shade_lower, shade_upper)
-    out <- pdf_insert_boundary_rows(
-      out, boundaries, fun,
-      x_scale = panel_params$x, y_scale = panel_params$y
-    )
-    out$in_shade <- pdf_mark_intervals(out$x_eval, intervals)
   }
-  out
+  data
 }
 
 #' Rebuild shading intervals from retained raw boundary metadata.
@@ -661,6 +656,10 @@ StatPDF <- ggproto("StatPDF", Stat,
       y = scale_forward(scales$y, y_raw),
       density = y_raw
     )
+    out <- pdf_insert_boundary_rows(
+      out, support_edges(support), fun_injected,
+      x_scale = scales$x, y_scale = scales$y
+    )
 
     if (ggfunction_check_enabled(check)) {
       # A density derived from another source is normalized exactly when that
@@ -727,27 +726,23 @@ GeomPDF <- ggproto("GeomPDF", GeomArea,
                         check = TRUE, check_tol = 1e-2
                         ) {
 
-    if (is.null(xlim)) {
-      # Panel-coverage regrid only; shading membership is reconstructed from
-      # raw metadata retained by the Stat — no checks, no quantile solving.
-      support <- validate_support_1d(support)
-      fun_injected <- make_pdf_function(
+    support <- validate_support_1d(support)
+    data <- extend_pdf_curve(
+      data, panel_params, coord,
+      make_pdf_function(
         fun, cdf_fun, survival_fun, qf_fun, hf_fun,
         hf_lower = hf_lower, args = args, support = support,
         hint = range(data$x_eval)
-      )
-      data <- pdf_panel_data(
-        data, panel_params, fun_injected, n,
-        shade_outside = shade_outside, support = support
-      )
-    }
+      ),
+      n = n, xlim = xlim, shade_outside = shade_outside, support = support
+    )
 
     baseline_panel <- if ("baseline_panel" %in% names(data)) {
       data$baseline_panel[1]
     } else {
       NA_real_
     }
-    base_y <- baseline_draw_value(baseline_panel, panel_params)
+    base_y <- baseline_draw_value(baseline_panel, panel_params, coord)
 
     # Closed polygon from a run of in-shade rows down to the baseline.
     build_poly <- function(clip_data, clip_range) {
@@ -765,6 +760,7 @@ GeomPDF <- ggproto("GeomPDF", GeomArea,
     area_grobs <- list()
 
     for (g in split(data, data$group)) {
+      g <- g[order(g$x), , drop = FALSE] # for a reversed scale
       in_shade <- if ("in_shade" %in% names(g)) g$in_shade else rep(TRUE, nrow(g))
       if (!any(in_shade, na.rm = TRUE)) next
       runs <- rle(in_shade)

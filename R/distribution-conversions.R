@@ -182,6 +182,27 @@ difference_bracket <- function(x, support, step) {
   c(lo, hi)
 }
 
+#' Values of `f` at both ends of a difference bracket around `x`.
+#'
+#' At the end of a support that was not declared, `f` is flat on one side of
+#' `x`. A central difference would average that side in and return half of the
+#' density, so the bracket is cut to the other side.
+#' @return `list(at = <two points>, value = <f at these points>)`
+#' @noRd
+difference_values <- function(at, x, f) {
+  value <- c(f(at[1]), f(at[2]))
+  if (x > at[1] && x < at[2] && isTRUE(abs(diff(value)) > 1e-9)) {
+    middle <- f(x)
+    if (isTRUE(middle == value[1])) {
+      return(list(at = c(x, at[2]), value = value))
+    }
+    if (isTRUE(middle == value[2])) {
+      return(list(at = c(at[1], x), value = value))
+    }
+  }
+  list(at = at, value = value)
+}
+
 #' Convert a CDF function to a PDF function by finite differences.
 #' @noRd
 cdf_to_pdf <- function(cdf_fun, h = 1e-5, support = c(-Inf, Inf),
@@ -195,7 +216,8 @@ cdf_to_pdf <- function(cdf_fun, h = 1e-5, support = c(-Inf, Inf),
 
       at <- difference_bracket(xi, support, difference_step(xi, h, hint))
       if (is.null(at)) return(NA_real_)
-      val <- (cdf_fun(at[2]) - cdf_fun(at[1])) / (at[2] - at[1])
+      d <- difference_values(at, xi, cdf_fun)
+      val <- diff(d$value) / diff(d$at)
       if (is.finite(val) && val < 0 && abs(val) <= negative_tol) val <- 0
       val
     }, numeric(1))
@@ -450,12 +472,9 @@ survival_to_hf <- function(survival_fun, support = c(-Inf, Inf), h = 1e-5,
 
       at <- difference_bracket(xi, support, difference_step(xi, h, hint))
       if (is.null(at)) return(NaN)
-      s_lo <- survival_fun(at[1])
-      s_hi <- survival_fun(at[2])
-      if (!is.finite(s_lo) || !is.finite(s_hi) || s_lo <= 0 || s_hi <= 0) {
-        return(NaN)
-      }
-      val <- -(log(s_hi) - log(s_lo)) / (at[2] - at[1])
+      d <- difference_values(at, xi, survival_fun)
+      if (any(!is.finite(d$value) | d$value <= 0)) return(NaN)
+      val <- -diff(log(d$value)) / diff(d$at)
       if (is.finite(val) && val < 0 && abs(val) <= negative_tol) val <- 0
       val
     }, numeric(1))
@@ -514,7 +533,8 @@ as_pdf_1d <- function(fun = NULL, cdf_fun = NULL, survival_fun = NULL,
   )
 
   if (!is.null(fun)) {
-    return(tag_distribution_route(distribution_fun(fun, args), "pdf", FALSE))
+    f <- tag_distribution_route(distribution_fun(fun, args), "pdf", FALSE)
+    return(beyond_support(f, support, below = 0, above = 0))
   }
   if (!is.null(cdf_fun)) {
     return(cdf_to_pdf(
@@ -548,7 +568,8 @@ as_cdf_1d <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
   )
 
   if (!is.null(fun)) {
-    return(tag_distribution_route(distribution_fun(fun, args), "cdf", FALSE))
+    f <- tag_distribution_route(distribution_fun(fun, args), "cdf", FALSE)
+    return(beyond_support(f, support, below = 0, above = 1))
   }
   if (!is.null(pdf_fun)) {
     return(pdf_to_cdf(
@@ -556,7 +577,8 @@ as_cdf_1d <- function(fun = NULL, pdf_fun = NULL, survival_fun = NULL,
     ))
   }
   if (!is.null(survival_fun)) {
-    return(survival_to_cdf(distribution_fun(survival_fun, args, "survival_fun")))
+    f <- survival_to_cdf(distribution_fun(survival_fun, args, "survival_fun"))
+    return(beyond_support(f, support, below = 0, above = 1))
   }
   if (!is.null(qf_fun)) {
     return(qf_to_cdf(distribution_fun(qf_fun, args, "qf_fun"), support = support))
@@ -605,7 +627,8 @@ as_survival_1d <- function(fun = NULL, cdf_fun = NULL, pdf_fun = NULL,
   )
 
   if (!is.null(fun)) {
-    return(tag_distribution_route(distribution_fun(fun, args), "survival", FALSE))
+    f <- tag_distribution_route(distribution_fun(fun, args), "survival", FALSE)
+    return(beyond_support(f, support, below = 1, above = 0))
   }
   # Densities and hazards give the survival function directly. Going through
   # 1 - F would lose the upper tail to cancellation.
@@ -645,7 +668,8 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
   )
 
   if (!is.null(fun)) {
-    return(tag_distribution_route(distribution_fun(fun, args), "hf", FALSE))
+    h <- tag_distribution_route(distribution_fun(fun, args), "hf", FALSE)
+    return(beyond_support(h, support, below = 0, above = NaN))
   }
 
   if (!is.null(survival_fun)) {
@@ -672,7 +696,8 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
         f(xi) / s_stable
       }, numeric(1))
     }
-    return(tag_distribution_route(out, "pdf,cdf->hf", TRUE))
+    out <- tag_distribution_route(out, "pdf,cdf->hf", TRUE)
+    return(beyond_support(out, support, below = 0, above = NaN))
   }
 
   if (!is.null(pdf_fun)) {
@@ -687,7 +712,8 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
         f(xi) / s
       }, numeric(1))
     }
-    return(tag_distribution_route(out, "pdf->hf", TRUE))
+    out <- tag_distribution_route(out, "pdf->hf", TRUE)
+    return(beyond_support(out, support, below = 0, above = NaN))
   }
 
   if (!is.null(cdf_fun)) {
@@ -715,7 +741,8 @@ as_hf_1d <- function(fun = NULL, pdf_fun = NULL, cdf_fun = NULL,
         f(xi) / s
       }, numeric(1))
     }
-    return(tag_distribution_route(out, "cdf->hf", TRUE))
+    out <- tag_distribution_route(out, "cdf->hf", TRUE)
+    return(beyond_support(out, support, below = 0, above = NaN))
   }
 
   F <- qf_to_cdf(distribution_fun(qf_fun, args, "qf_fun"), support = support)
@@ -746,14 +773,16 @@ as_chf_1d <- function(fun = NULL, hf_fun = NULL, cdf_fun = NULL,
   )
 
   if (!is.null(fun)) {
-    return(tag_distribution_route(distribution_fun(fun, args), "chf", FALSE))
+    H <- tag_distribution_route(distribution_fun(fun, args), "chf", FALSE)
+    return(beyond_support(H, support, below = 0, above = Inf))
   }
   if (!is.null(hf_fun)) {
     hf <- distribution_fun(hf_fun, args, "hf_fun")
     return(hf_to_chf(hf, lower = hf_lower, support = support, hint = hint))
   }
   if (!is.null(survival_fun)) {
-    return(survival_to_chf(distribution_fun(survival_fun, args, "survival_fun")))
+    H <- survival_to_chf(distribution_fun(survival_fun, args, "survival_fun"))
+    return(beyond_support(H, support, below = 0, above = Inf))
   }
 
   if (!is.null(pdf_fun)) {

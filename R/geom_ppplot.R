@@ -50,12 +50,10 @@
 #'   \le x_{(i)} \le
 #'   Q_0\{\min(1, p + \varepsilon_{n,\alpha})\}.
 #' }
-#' QQ ribbons are evaluated on a finite probability grid that reaches halfway
-#' from the extreme plotting positions toward 0 and 1, so the ribbon extends
-#' slightly beyond the observed points on the theoretical-quantile axis. In
-#' `geom_qqplot()`, the ribbon coordinates are drawn after scale training, so
-#' the default x and y scales are determined by the QQ points rather than by the
-#' ribbon tails.
+#' The band of `geom_qqplot()` holds at every probability, so it runs to the edge
+#' of the panel, or to the end of the support of \eqn{F_0} if that comes first.
+#' It does not affect the default x and y scales, which are determined by the
+#' QQ points.
 #'
 #' Points far from the identity line, and especially points outside the band,
 #' are visual evidence against the specified null distribution. The band is
@@ -739,7 +737,7 @@ StatQQPlotBandUnscaled <- ggproto("StatQQPlotBandUnscaled", Stat,
       hint = ord$sample
     )
 
-    band <- compute_qqplot_band(ord, qf_fun, level = level, band_n = band_n)
+    band <- compute_qqplot_band(ord, qf_fun, level = level, band_n = band_n, tails = TRUE)
     # qq_* are non-position aesthetics consumed directly by the ribbon at
     # draw time, so they carry panel-space coordinates.
     band$qq_x <- scale_forward(scales$x, band$qq_x)
@@ -774,6 +772,13 @@ GeomQQPlotRibbon <- ggproto("GeomQQPlotRibbon", Geom,
     data$qq_ymin <- NULL
     data$qq_ymax <- NULL
 
+    # The band is computed out to probabilities 0 and 1, far beyond the panel.
+    edges <- panel_extent(panel_params, coord)
+    if (!is.null(edges)) {
+      data <- cut_to_panel(data, edges, c("y", "ymin", "ymax"))
+      if (nrow(data) == 0L) return(ggplot2::zeroGrob())
+    }
+
     GeomRibbon$draw_group(
       data,
       panel_params,
@@ -788,8 +793,15 @@ GeomQQPlotRibbon <- ggproto("GeomQQPlotRibbon", Geom,
   }
 )
 
+#' The DKW band on the quantile scale.
+#'
+#' The band holds at every probability, not only near the plotted points. With
+#' `tails = TRUE` it is continued down to 0 and up to 1, so that it reaches the
+#' panel edge, or the end of the support if that comes first. This is only for
+#' a layer that keeps the band from widening the axes.
 #' @noRd
-compute_qqplot_band <- function(ord, qf_fun, level = 0.95, band_n = 501) {
+compute_qqplot_band <- function(ord, qf_fun, level = 0.95, band_n = 501,
+                                tails = FALSE) {
   n <- ord$n[1L]
   eps <- dkw_halfwidth(n, level)
   band_n <- validate_ppqq_band_n(band_n)
@@ -798,14 +810,23 @@ compute_qqplot_band <- function(ord, qf_fun, level = 0.95, band_n = 501) {
     1 - (1 - max(ord$p)) / 2,
     length.out = band_n
   )
+  if (tails) {
+    shrink <- c(0, 10^-seq(8, 0.25, by = -0.25))
+    p_grid <- c(
+      p_grid[1L] * shrink, p_grid, 1 - (1 - p_grid[band_n]) * rev(shrink)
+    )
+  }
 
-  data.frame(
+  band <- data.frame(
     qq_x = qf_fun(p_grid),
     p = p_grid,
     qq_ymin = qf_fun(pmax(0, p_grid - eps)),
     qq_ymax = qf_fun(pmin(1, p_grid + eps)),
     n = n
   )
+  # A quantile function may have no value at 0, at 1, or very close to them.
+  if (tails) band <- band[!is.na(band$qq_x), , drop = FALSE]
+  band
 }
 
 #' @noRd

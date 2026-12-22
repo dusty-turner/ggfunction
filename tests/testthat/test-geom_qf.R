@@ -43,7 +43,7 @@ test_that("geom_qf with qbeta builds without error", {
   expect_silent(ggplot_build(p))
 })
 
-test_that("StatQF uses Chebyshev nodes on (0,1)", {
+test_that("StatQF runs from 0 to 1", {
   scales <- list(x = NULL)
   result <- StatQF$compute_group(
     data = data.frame(group = 1),
@@ -53,8 +53,23 @@ test_that("StatQF uses Chebyshev nodes on (0,1)", {
     args = list()
   )
   expect_equal(nrow(result), 11)
-  # p values should be in (0, 1), never exactly 0 or 1
-  expect_true(all(result$p > 0 & result$p < 1))
+  expect_equal(range(result$p), c(0, 1))
+  expect_equal(range(result$q), c(-Inf, Inf))
+})
+
+test_that("StatQF leaves out an end that has no value or no place on the axis", {
+  ends <- function(fun, y = NULL) {
+    out <- StatQF$compute_group(
+      data = data.frame(group = 1), scales = list(x = NULL, y = y),
+      fun = fun, n = 11, args = list()
+    )
+    c(min(out$p) == 0, max(out$p) == 1)
+  }
+  expect_equal(ends(function(p) if (any(p == 0)) stop("no") else p), c(FALSE, TRUE))
+  expect_equal(ends(function(p) ifelse(p == 1, NaN, p)), c(TRUE, FALSE))
+  # log10(0) is not a point on the axis; an infinite quantile runs off it.
+  expect_equal(ends(qexp, scale_y_log10()), c(FALSE, TRUE))
+  expect_silent(ggplotGrob(ggplot() + geom_qf(fun = qexp) + scale_y_log10()))
 })
 
 test_that("geom_qf with custom mapping builds without error", {
@@ -217,14 +232,14 @@ test_that("geom_qf xlim restricts the probability range", {
   expect_true(all(p_vals >= 0.2 & p_vals <= 0.8))
 })
 
-test_that("geom_qf xlim = NULL matches previous default grid", {
+test_that("geom_qf evaluates at 0, 1 and Chebyshev nodes between them", {
   scales <- list(x = NULL)
   ref <- StatQF$compute_group(
     data = data.frame(group = 1), scales = scales,
     fun = qnorm, n = 101, args = list()
   )
-  k <- seq_len(101)
-  expect_equal(ref$p, (1 - cos((2 * k - 1) * pi / (2 * 101))) / 2)
+  k <- seq_len(99)
+  expect_equal(ref$p, c(0, (1 - cos((2 * k - 1) * pi / (2 * 99))) / 2, 1))
 })
 
 test_that("geom_qf errors on invalid xlim", {

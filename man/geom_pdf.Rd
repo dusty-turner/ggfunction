@@ -156,14 +156,16 @@ set \code{support} or \code{hf_lower} to the lower support point (for example, \
 for Weibull or exponential hazards); values below the hazard origin return
 density \code{0}.}
 
-\item{xlim}{A numeric vector of length 2 giving the visible x-range over
-which to draw the PDF. Probability calculations use \code{support}, not the
-displayed interval.}
+\item{xlim}{A numeric vector of length 2 giving the x-range over which to
+draw the PDF, in data coordinates. If the axis goes further, the curve
+stops at \code{xlim}. If \code{xlim} is the whole axis, or is not given, the curve
+fills the panel. See the section on how far the curve runs.
+Probability calculations use \code{support}, not the displayed interval.}
 
 \item{support}{A numeric vector of length 2 giving the computational support
 of the distribution. Defaults to \code{c(-Inf, Inf)}. It is used for
 normalization checks, PDF-to-CDF integration, CDF-to-quantile inversion,
-and support-aware probability shading.}
+and support-aware probability shading. Outside of it the density is 0.}
 
 \item{n}{Number of points at which to evaluate the density. Defaults to 101.}
 
@@ -227,6 +229,24 @@ A ggplot2 layer.
 This function is similar to \code{\link[ggplot2:geom_function]{ggplot2::geom_function()}}, but it shades the area corresponding to
 a given proportion of the total density.
 }
+\section{How far the curve runs}{
+
+A curve is drawn to the edge of the panel, margins included, unless what it
+shows ends before that:
+\itemize{
+\item It stops at \code{xlim} if the axis goes further.
+\item A density or hazard that jumps at the end of its support ends there, like
+the density of an exponential distribution at 0. A hazard or cumulative
+hazard that goes to infinity leaves through the top of the panel.
+}
+
+For this the function is evaluated a little outside of \code{xlim}. If a formula
+holds only on an interval, declare that interval as \code{support}. Outside of it
+the layer uses the values that are known there, such as 0 for a density and 0
+or 1 for a CDF. A formula for a hazard that is shown from time 0 on is taken
+to describe lifetimes and is not used before time 0.
+}
+
 \section{Computed variables}{
 
 These are calculated by the \code{stat} part of the layer and can be accessed

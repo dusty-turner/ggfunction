@@ -71,11 +71,7 @@ test_that("geom_cdf aligns inherited range with ECDF panel range", {
     geom_cdf(fun = pnorm, color = "purple")
 
   expect_silent(ggplotGrob(p))
-
-  build <- ggplot_build(p)
-  f <- make_cdf_function(fun = pnorm)
-  panel_data <- cdf_panel_data(build$data[[3]], build$layout$panel_params[[1]], f, 101)
-  expect_equal(range(panel_data$x), build$layout$panel_params[[1]]$x.range, tolerance = 1e-12)
+  expect_equal(drawn_extent(p, "StatCDF"), c(0, 1), tolerance = 1e-8)
 })
 
 # --- Alternate input: pdf_fun ---

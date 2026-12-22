@@ -81,7 +81,7 @@ test_that("geom_pdf can suppress normalization diagnostics", {
   expect_silent(ggplotGrob(p))
 })
 
-test_that("geom_pdf checks normalization over final inherited x limits", {
+test_that("geom_pdf covers the panel of a histogram", {
   set.seed(1234)
   n <- 50
   df <- data.frame(x = rnorm(n))
@@ -94,12 +94,7 @@ test_that("geom_pdf checks normalization over final inherited x limits", {
     )
 
   expect_silent(ggplotGrob(p))
-
-  build <- ggplot_build(p)
-  f <- make_pdf_function(fun = dnorm, args = list(mean = mean(df$x), sd = sd(df$x)))
-  panel_data <- pdf_panel_data(build$data[[2]], build$layout$panel_params[[1]], f, 101)
-  hist_range <- range(build$data[[1]]$xmin, build$data[[1]]$xmax)
-  expect_equal(range(panel_data$x), hist_range, tolerance = 1e-12)
+  expect_equal(drawn_extent(p, "StatPDF"), c(0, 1), tolerance = 1e-8)
 })
 
 test_that("geom_pdf with shade_outside builds without error", {

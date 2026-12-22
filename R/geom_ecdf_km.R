@@ -270,7 +270,9 @@ validate_ep_range <- function(ep_range) {
 #' The Kaplan-Meier estimator at event time \eqn{t_j} is
 #' \deqn{\hat{S}(t) = \prod_{t_j \le t} \left(1 - \frac{d_j}{n_j}\right),}
 #' where \eqn{d_j} is the number of events and \eqn{n_j} is the number at risk
-#' just before \eqn{t_j}.
+#' just before \eqn{t_j}. The curve ends at the last follow-up time, because the
+#' data say nothing about later times. If the last subject has the event, the
+#' estimate is 0 from then on, and the curve runs to the panel edge.
 #'
 #' @section Confidence band:
 #' The band is simultaneous: with probability of about `level`, it contains the
@@ -510,32 +512,32 @@ StatECDFKM <- ggproto("StatECDFKM", Stat,
       surv_vals <- rep(1, length(times))
       prev <- surv_vals
       jump <- rep(FALSE, length(times))
-      anchor <- rep(TRUE, length(times))
     } else {
       times <- tab$time
       surv_vals <- tab$surv
       prev <- c(1, surv_vals[-length(surv_vals)])
       jump <- rep(TRUE, length(times))
-      anchor <- rep(FALSE, length(times))
       if (rng[2] > max(times)) {
         # Trailing follow-up (a censoring after the last event) extends the
-        # curve horizontally; the anchor is not an event.
+        # curve horizontally; the added row is not an event.
         s_last <- surv_vals[length(surv_vals)]
         times <- c(times, rng[2])
         surv_vals <- c(surv_vals, s_last)
         prev <- c(prev, s_last)
         jump <- c(jump, FALSE)
-        anchor <- c(anchor, TRUE)
       }
     }
 
+    # The data say nothing about survival after the last follow-up time, except
+    # when everyone has had the event by then: the estimate stays at zero.
+    ended <- surv_vals[length(surv_vals)] > 0
     out <- data.frame(
       x = orientation * times,
       y = scale_forward(scales$y, surv_vals),
       survival = surv_vals,
       y_prev = scale_forward(scales$y, prev),
       jump = jump,
-      domain_anchor = anchor,
+      ends_here = ended,
       x_reversed = orientation < 0
     )
     out$baseline_panel <- resolve_stat_baseline(scales$y, 0)$panel
@@ -614,7 +616,7 @@ StatCensorMarks <- ggproto("StatCensorMarks", Stat,
 #' The Nelson-Aalen estimator at event time \eqn{t_j} is
 #' \deqn{\hat{H}(t) = \sum_{t_j \le t} \frac{d_j}{n_j},}
 #' where \eqn{d_j} is the number of events and \eqn{n_j} is the number at risk
-#' just before \eqn{t_j}.
+#' just before \eqn{t_j}. The curve ends at the last follow-up time.
 #'
 #' The pointwise confidence intervals use the Nelson variance estimator
 #' \deqn{\widehat{\mathrm{Var}}[\hat{H}(t)] = \sum_{t_j \le t}
@@ -794,15 +796,25 @@ geom_echf_na <- function(
 }
 
 
+# The caps are placed when they are drawn. As `xmin` and `xmax` columns they
+# would widen the axis by a little on both sides, and a curve with
+# `xlim = c(0, max(time))` would then stop just short of the panel edge.
 GeomECHFNAErrorbar <- ggproto("GeomECHFNAErrorbar", GeomErrorbar,
   setup_data = function(self, data, params) {
     width <- params$width
-    if (is.null(width)) width <- .echf_na_interval_width(data$x)
-    data$width <- NULL
-    params$width <- width
-    data <- ggproto_parent(GeomErrorbar, self)$setup_data(data, params)
-    data$width <- width
+    data$width <- if (is.null(width)) .echf_na_interval_width(data$x) else width
     data
+  },
+
+  draw_panel = function(self, data, panel_params, coord, lineend = "butt",
+                        width = NULL, flipped_aes = FALSE) {
+    if (is.null(data$xmin)) {
+      data$xmin <- data$x - data$width / 2
+      data$xmax <- data$x + data$width / 2
+    }
+    ggproto_parent(GeomErrorbar, self)$draw_panel(
+      data, panel_params, coord, lineend = lineend, flipped_aes = flipped_aes
+    )
   }
 )
 
@@ -826,30 +838,28 @@ StatECHFNA <- ggproto("StatECHFNA", Stat,
       chf_vals <- rep(0, length(times))
       prev <- chf_vals
       jump <- rep(FALSE, length(times))
-      anchor <- rep(TRUE, length(times))
     } else {
       times <- tab$time
       chf_vals <- tab$chf
       prev <- c(0, chf_vals[-length(chf_vals)])
       jump <- rep(TRUE, length(times))
-      anchor <- rep(FALSE, length(times))
       if (rng[2] > max(times)) {
         h_last <- chf_vals[length(chf_vals)]
         times <- c(times, rng[2])
         chf_vals <- c(chf_vals, h_last)
         prev <- c(prev, h_last)
         jump <- c(jump, FALSE)
-        anchor <- c(anchor, TRUE)
       }
     }
 
+    # After the last follow-up time nobody is left to show the hazard.
     out <- data.frame(
       x = orientation * times,
       y = scale_forward(scales$y, chf_vals),
       cumhazard = chf_vals,
       y_prev = scale_forward(scales$y, prev),
       jump = jump,
-      domain_anchor = anchor,
+      ends_here = TRUE,
       x_reversed = orientation < 0
     )
     # The cumulative-hazard baseline trains on raw zero when the transform

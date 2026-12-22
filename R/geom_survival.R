@@ -39,10 +39,14 @@
 #' @param n Number of points at which to evaluate. Defaults to 101.
 #' @param args A named list of additional arguments to pass to `fun`,
 #'   `cdf_fun`, `pdf_fun`, `qf_fun`, or `hf_fun`.
-#' @param xlim A numeric vector of length 2 giving the x-range.
+#' @param xlim A numeric vector of length 2 giving the x-range over which to
+#'   draw the survival function, in data coordinates. If the axis goes further, the curve
+#'   stops at `xlim`. If `xlim` is the whole axis, or is not given, the curve
+#'   fills the panel. See the section on how far the curve runs.
 #' @param support A numeric vector of length 2 giving the computational support
 #'   of the distribution. Defaults to `c(-Inf, Inf)`. It is used when deriving
-#'   survival values from a PDF, quantile, or hazard function.
+#'   survival values from a PDF, quantile, or hazard function. Below it survival
+#'   is 1, and above it 0.
 #' @param color Line color for the survival curve.
 #' @param fill Fill color for the shaded probability region. The region is
 #'   drawn at alpha 0.35 unless an `alpha` aesthetic is supplied; the curve
@@ -63,6 +67,8 @@
 #'   `FALSE` to suppress this check.
 #' @param check_tol Numeric tolerance used by the survival validity check.
 #' @param ... Other parameters passed on to [ggplot2::layer()].
+#'
+#' @inheritSection geom_pdf How far the curve runs
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -300,8 +306,21 @@ GeomSurvival <- ggproto("GeomSurvival", GeomArea,
   draw_panel = function(self, data, panel_params, coord, arrow = NULL,
                         lineend = "butt", linejoin = "round", linemitre = 10,
                         na.rm = FALSE, p = NULL, lower.tail = TRUE,
-                        p_lower = NULL, p_upper = NULL
+                        p_lower = NULL, p_upper = NULL, fun = NULL,
+                        cdf_fun = NULL, pdf_fun = NULL, qf_fun = NULL,
+                        hf_fun = NULL, hf_lower = -Inf, xlim = NULL,
+                        support = c(-Inf, Inf), n = 101, args = NULL
                         ) {
+
+    data <- extend_probability_curve(
+      data, panel_params, coord,
+      as_survival_1d(
+        fun = fun, cdf_fun = cdf_fun, pdf_fun = pdf_fun, qf_fun = qf_fun,
+        hf_fun = hf_fun, hf_lower = hf_lower, args = args,
+        support = support, hint = range(data$x_eval)
+      ),
+      value_col = "survival", plausible = "decreasing", n = n, xlim = xlim
+    )
 
     # Create the line grob for the entire function using GeomPath's draw_panel.
     line_grob <- ggproto_parent(GeomPath, self)$draw_panel(
@@ -318,7 +337,7 @@ GeomSurvival <- ggproto("GeomSurvival", GeomArea,
     } else {
       NA_real_
     }
-    base_y <- baseline_draw_value(baseline_panel, panel_params)
+    base_y <- baseline_draw_value(baseline_panel, panel_params, coord)
 
     build_poly <- function(clip_data, clip_range) {
       pd <- rbind(
@@ -339,6 +358,7 @@ GeomSurvival <- ggproto("GeomSurvival", GeomArea,
     for (g in split(data, data$group)) {
       shade <- g[which(g$in_shade), , drop = FALSE]
       if (nrow(shade) < 2L) next
+      shade <- shade[order(shade$x), , drop = FALSE] # for a reversed scale
       clip_range <- range(shade$x, na.rm = TRUE)
       area_grobs <- c(area_grobs, list(
         ggproto_parent(GeomArea, self)$draw_panel(

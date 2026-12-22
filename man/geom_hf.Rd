@@ -111,11 +111,15 @@ interpolation and the PDF by differentiation.}
 for consistency with \code{\link[=geom_pdf]{geom_pdf()}}, \code{\link[=geom_cdf]{geom_cdf()}}, and \code{\link[=geom_chf]{geom_chf()}}; direct
 hazard plotting through \code{fun} does not integrate the hazard.}
 
-\item{xlim}{A numeric vector of length 2 giving the x-range.}
+\item{xlim}{A numeric vector of length 2 giving the x-range over which to
+draw the hazard, in data coordinates. If the axis goes further, the curve
+stops at \code{xlim}. If \code{xlim} is the whole axis, or is not given, the curve
+fills the panel. See the section on how far the curve runs.}
 
 \item{support}{A numeric vector of length 2 giving the computational support
 of the distribution. Defaults to \code{c(-Inf, Inf)}. It is used when deriving
-a CDF from a PDF or a PDF from a CDF.}
+a CDF from a PDF or a PDF from a CDF. Below it the hazard is 0. Above it
+there is no hazard, and nothing is drawn.}
 
 \item{n}{Number of points at which to evaluate. Defaults to 101.}
 
@@ -181,6 +185,24 @@ supplied. It understands the following aesthetics:
 \item{Drawing aesthetics}{\code{alpha}, \code{colour}/\code{color}, \code{group},
 \code{linetype}, and \code{linewidth} for the line.}
 }
+}
+
+\section{How far the curve runs}{
+
+A curve is drawn to the edge of the panel, margins included, unless what it
+shows ends before that:
+\itemize{
+\item It stops at \code{xlim} if the axis goes further.
+\item A density or hazard that jumps at the end of its support ends there, like
+the density of an exponential distribution at 0. A hazard or cumulative
+hazard that goes to infinity leaves through the top of the panel.
+}
+
+For this the function is evaluated a little outside of \code{xlim}. If a formula
+holds only on an interval, declare that interval as \code{support}. Outside of it
+the layer uses the values that are known there, such as 0 for a density and 0
+or 1 for a CDF. A formula for a hazard that is shown from time 0 on is taken
+to describe lifetimes and is not used before time 0.
 }
 
 \examples{

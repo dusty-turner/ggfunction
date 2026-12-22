@@ -32,11 +32,14 @@
 #'   CDF `0`.
 #' @param n Number of points at which to evaluate `fun`.
 #' @param args A named list of additional arguments passed on to `fun`.
-#' @param xlim A numeric vector of length 2 specifying the visible x-range over
-#'   which to draw the CDF.
+#' @param xlim A numeric vector of length 2 giving the x-range over which to
+#'   draw the CDF, in data coordinates. If the axis goes further, the curve
+#'   stops at `xlim`. If `xlim` is the whole axis, or is not given, the curve
+#'   fills the panel. See the section on how far the curve runs.
 #' @param support A numeric vector of length 2 giving the computational support
 #'   of the distribution. Defaults to `c(-Inf, Inf)`. It is used for numerical
 #'   PDF-to-CDF integration, CDF-to-quantile inversion, and endpoint checks.
+#'   Below it the CDF is 0, and above it 1.
 #' @param fill Fill color for the shaded area. The area is drawn at alpha
 #'   0.35 unless an `alpha` aesthetic is supplied; the curve itself stays at
 #'   full opacity.
@@ -55,6 +58,8 @@
 #'   suppress this check.
 #' @param check_tol Numeric tolerance used by the CDF endpoint check.
 #' @param ... Other parameters passed on to [ggplot2::layer()].
+#'
+#' @inheritSection geom_pdf How far the curve runs
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -231,8 +236,8 @@ cdf_shading_meta <- function(qf, p = NULL, lower.tail = TRUE,
 
 #' @noRd
 cdf_mark_in_shade <- function(x_eval, lower, upper) {
-  x_eval >= (if (is.na(lower)) -Inf else lower) &
-    x_eval <= (if (is.na(upper)) Inf else upper)
+  x_eval >= ifelse(is.na(lower), -Inf, lower) &
+    x_eval <= ifelse(is.na(upper), Inf, upper)
 }
 
 #' Insert exact in-window boundary evaluation rows. Positions are
@@ -248,47 +253,26 @@ cdf_insert_boundary_rows <- function(data, boundaries, fun,
   )
 }
 
-#' Draw-time regrid: extend the curve over the full visible panel when other
-#' layers or expansion widened it beyond the stat's grid. Geometry only —
-#' shading membership is reconstructed from raw boundary metadata retained by
-#' the Stat; no checks and no quantile solving happen here.
+#' Continue a CDF or survival curve to the panel edges, shading included.
+#'
+#' The stat keeps the ends of the shaded region, so no quantiles are computed
+#' here.
 #' @noRd
-cdf_panel_data <- function(data, panel_params, fun, n = 101) {
-  panel_range <- panel_params$x.range %||% panel_params$x$limits
-  if (length(panel_range) != 2L || any(!is.finite(panel_range))) {
-    return(data)
-  }
-  data_range <- range(data$x, na.rm = TRUE)
-  if (isTRUE(all.equal(data_range, panel_range, tolerance = sqrt(.Machine$double.eps)))) {
-    return(data)
-  }
-
-  xseq <- seq(panel_range[1], panel_range[2], length.out = n)
-  x_eval <- scale_inverse(panel_params$x, xseq)
-  cdf_raw <- fun(x_eval)
-
-  out <- data[rep(1L, n), , drop = FALSE]
-  out$x <- xseq
-  out$x_eval <- x_eval
-  out$y <- scale_forward(panel_params$y, cdf_raw)
-  out$cdf <- cdf_raw
-  if ("p" %in% names(out)) out$p <- cdf_raw
-
-  lower <- if ("shade_x_lower_raw" %in% names(data)) data$shade_x_lower_raw[1] else NA_real_
-  upper <- if ("shade_x_upper_raw" %in% names(data)) data$shade_x_upper_raw[1] else NA_real_
-  had_shading <- ("in_shade" %in% names(data)) &&
-    (any(data$in_shade) || !is.na(lower) || !is.na(upper))
-
-  if (had_shading) {
-    out <- cdf_insert_boundary_rows(
-      out, c(lower, upper), fun,
-      x_scale = panel_params$x, y_scale = panel_params$y
+extend_probability_curve <- function(data, panel_params, coord, fun, value_col,
+                                     plausible, n = 101, xlim = NULL) {
+  shaded <- any(data$in_shade) || !all(is.na(data$shade_x_lower_raw)) ||
+    !all(is.na(data$shade_x_upper_raw))
+  data <- extend_curve(
+    data, panel_params, coord, fun, value_col,
+    plausible = plausible, n = n, xlim = xlim,
+    at = unique(c(data$shade_x_lower_raw, data$shade_x_upper_raw))
+  )
+  if (shaded) {
+    data$in_shade <- cdf_mark_in_shade(
+      data$x_eval, data$shade_x_lower_raw, data$shade_x_upper_raw
     )
-    out$in_shade <- cdf_mark_in_shade(out$x_eval, lower, upper)
-  } else if ("in_shade" %in% names(out)) {
-    out$in_shade <- FALSE
   }
-  out
+  data
 }
 
 #' @rdname geom_cdf
@@ -400,15 +384,15 @@ GeomCDF <- ggproto("GeomCDF", GeomArea,
                         check = TRUE, check_tol = 1e-2
                         ) {
 
-    if (is.null(xlim)) {
-      # Panel-coverage regrid only; no checks and no quantile solving.
-      fun_injected <- make_cdf_function(
+    data <- extend_probability_curve(
+      data, panel_params, coord,
+      make_cdf_function(
         fun, pdf_fun, survival_fun, qf_fun, hf_fun,
         hf_lower = hf_lower, args = args, support = support,
         hint = range(data$x_eval)
-      )
-      data <- cdf_panel_data(data, panel_params, fun_injected, n)
-    }
+      ),
+      value_col = "cdf", plausible = "increasing", n = n, xlim = xlim
+    )
 
     # Create the line grob for the entire function using GeomPath's draw_panel.
     line_grob <- ggproto_parent(GeomPath, self)$draw_panel(
@@ -425,7 +409,7 @@ GeomCDF <- ggproto("GeomCDF", GeomArea,
     } else {
       NA_real_
     }
-    base_y <- baseline_draw_value(baseline_panel, panel_params)
+    base_y <- baseline_draw_value(baseline_panel, panel_params, coord)
 
     build_poly <- function(clip_data, clip_range) {
       pd <- rbind(
@@ -446,6 +430,7 @@ GeomCDF <- ggproto("GeomCDF", GeomArea,
     for (g in split(data, data$group)) {
       shade <- g[which(g$in_shade), , drop = FALSE]
       if (nrow(shade) < 2L) next
+      shade <- shade[order(shade$x), , drop = FALSE] # for a reversed scale
       clip_range <- range(shade$x, na.rm = TRUE)
       area_grobs <- c(area_grobs, list(
         ggproto_parent(GeomArea, self)$draw_panel(

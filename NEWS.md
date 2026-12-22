@@ -50,6 +50,62 @@ against a relation that must hold; the checks are now part of the test suite
   `ggfunction::geom_ecdf()` and `ggfunction::geom_cdf_discrete()`, failed with
   "object 'Geom' not found" unless ggplot2 was attached.
 
+## Curves and bands run to the edge of the panel
+
+Some curves used to stop short of the panel edge and others did not, for no
+reason that the reader could see. There is now one rule for all one-dimensional
+layers: **a curve or band is drawn to the edge of the panel, unless what it shows
+ends before that.** It ends before that in three cases.
+
+* The quantity is not defined further out. Quantile functions and PP and SP plots
+  end at probabilities 0 and 1. A density or hazard that jumps at the end of its
+  support ends there.
+* The data say nothing further out. Kaplan-Meier and Nelson-Aalen curves end at
+  the last follow-up time, and `geom_echf()` at the largest observation.
+* `xlim` covers only a part of the axis.
+
+What this changes:
+
+* `geom_pdf()`, `geom_survival()`, `geom_hf()`, `geom_chf()`, and
+  `geom_function_1d_1d()` fill the panel when `xlim` is not given, as
+  `geom_cdf()` did. All but the last also do so when `xlim` is the whole axis.
+  `geom_function_1d_1d()` still stops exactly at its `xlim`, because that is the
+  only way to say where a function is defined.
+* A CDF, survival function or cumulative hazard that has reached its limit keeps
+  it to the edge of the panel, so a survival function shown from time 0 on is 1
+  to the left of it. A formula for a hazard shown from time 0 on is not used
+  before time 0.
+* `geom_echf()` ends at the largest observation, where the estimate becomes
+  infinite. It was continued at its last finite value.
+* `geom_ecdf_km()` stays at 0 to the panel edge when the last observation is an
+  event. Without censoring it is now exactly the complement of `geom_ecdf()`.
+* The band of `geom_qqplot()` runs to the panel edge, or to the end of the
+  support. It used to stop a little beyond the outermost points, although it
+  holds at every probability.
+* The caps of the intervals of `geom_echf_na()` no longer widen the axis, which
+  made a curve with `xlim = c(0, max(time))` stop just short of the edge.
+* Cumulative hazards and quantile functions that go to infinity run off the
+  panel. `geom_qf()` includes the probabilities 0 and 1.
+* `geom_cdf_discrete()` and `geom_survival_discrete()` with an `xlim` inside the
+  distribution, on a wider axis, were drawn flat past atoms at which they
+  change. They now stop at the next atom.
+
+Mistakes in the same code that are now fixed:
+
+* `support` applies to functions that are given directly. `geom_pdf(fun =
+  function(x) 2 * x, support = c(0, 1))` drew the formula outside of [0, 1] too.
+* Shaded regions were drawn as a polygon that crossed itself under
+  `scale_x_reverse()`, and rested on the wrong side under `coord_flip()`, like
+  the sticks of `geom_pmf()`. `coord_flip()` also cut off `geom_cdf()` and the
+  step layers in the wrong places.
+* `geom_cdf()` without `xlim` ignored a mapping such as
+  `aes(y = after_stat(cdf * 100))`. In the step layers such a mapping moved the
+  curve but not its open circles.
+* A density or hazard derived from a CDF or survival function was half of its
+  value at the end of a support that was not declared.
+* `geom_qf()` no longer inherits the aesthetics of the plot, like the other
+  theoretical layers. It failed next to `geom_eqf()` with `aes(sample = )`.
+
 ## Correctness overhaul
 
 This release implements the July 2026 correctness review: a package-wide

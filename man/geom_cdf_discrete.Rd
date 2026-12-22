@@ -116,7 +116,8 @@ or \code{survival_fun} must be provided.}
 
 \item{xlim}{A numeric vector of length 2 specifying the range of support
 values to display. When \code{support} is not supplied, this range is also used
-as the computational support.}
+as the computational support. If the axis goes further, the curve stops at
+the next support value, where it changes, unless it has settled at 0 or 1.}
 
 \item{support}{An optional integer or numeric vector giving the exact support
 points used for cumulative computation. When supplied with \code{xlim}, the

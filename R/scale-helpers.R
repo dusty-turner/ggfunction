@@ -247,9 +247,9 @@ resolve_stat_baseline <- function(scale, raw_baseline) {
 #' the baseline itself when it is inside the transform domain, otherwise the
 #' visible lower panel boundary (with the documented targeted warning).
 #' @noRd
-baseline_draw_value <- function(baseline_panel, panel_params, axis = "y") {
-  rng <- panel_params[[paste0(axis, ".range")]]
-  floor <- if (is.null(rng)) -Inf else rng[1]
+baseline_draw_value <- function(baseline_panel, panel_params, coord,
+                                axis = "y") {
+  floor <- (panel_extent(panel_params, coord, axis) %||% -Inf)[1]
   if (length(baseline_panel) == 1L && is.finite(baseline_panel)) {
     return(max(baseline_panel, floor))
   }

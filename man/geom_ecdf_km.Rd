@@ -177,7 +177,9 @@ drawn around the curve, and censoring times are marked with "+" symbols.
 The Kaplan-Meier estimator at event time \eqn{t_j} is
 \deqn{\hat{S}(t) = \prod_{t_j \le t} \left(1 - \frac{d_j}{n_j}\right),}
 where \eqn{d_j} is the number of events and \eqn{n_j} is the number at risk
-just before \eqn{t_j}.
+just before \eqn{t_j}. The curve ends at the last follow-up time, because the
+data say nothing about later times. If the last subject has the event, the
+estimate is 0 from then on, and the curve runs to the panel edge.
 }
 \section{Confidence band}{
 

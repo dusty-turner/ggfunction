@@ -24,7 +24,8 @@
 #'   `pmf_fun`, or `survival_fun`.
 #' @param xlim A numeric vector of length 2 specifying the range of support
 #'   values to display. When `support` is not supplied, this range is also used
-#'   as the computational support.
+#'   as the computational support. If the axis goes further, the curve stops at
+#'   the next support value, where it changes, unless it has settled at 0 or 1.
 #' @param support An optional integer or numeric vector giving the exact support
 #'   points used for cumulative computation. When supplied with `xlim`, the
 #'   cumulative probabilities are computed on the full `support` and then
@@ -268,7 +269,15 @@ StatCDFDiscrete <- ggproto("StatCDFDiscrete", Stat,
     # endpoints are retained as metadata only.
     out$baseline_panel <- resolve_stat_baseline(scales$y, 0)$panel
     out$top_panel <- resolve_stat_baseline(scales$y, 1)$panel
-    filter_discrete_xlim(out, xlim = xlim, x_col = "x_eval")
+    out <- filter_discrete_xlim(out, xlim = xlim, x_col = "x_eval")
+    # Where the curve changes next outside the window, and the values that it
+    # has beyond all atoms: see step_curve_ends().
+    outside <- neighboring_atoms(out$x_eval, x_vals, support, scales$x)
+    out$x_before <- outside$before
+    out$x_after <- outside$after
+    out$y_before <- out$baseline_panel
+    out$y_after <- out$top_panel
+    out
   }
 )
 

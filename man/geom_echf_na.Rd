@@ -177,7 +177,7 @@ from simultaneous confidence bands.
 The Nelson-Aalen estimator at event time \eqn{t_j} is
 \deqn{\hat{H}(t) = \sum_{t_j \le t} \frac{d_j}{n_j},}
 where \eqn{d_j} is the number of events and \eqn{n_j} is the number at risk
-just before \eqn{t_j}.
+just before \eqn{t_j}. The curve ends at the last follow-up time.
 
 The pointwise confidence intervals use the Nelson variance estimator
 \deqn{\widehat{\mathrm{Var}}[\hat{H}(t)] = \sum_{t_j \le t}

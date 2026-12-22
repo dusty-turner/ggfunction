@@ -310,7 +310,7 @@ GeomPMF <- ggproto("GeomPMF", GeomPoint,
     } else {
       0
     }
-    base_y <- baseline_draw_value(baseline_panel, panel_params)
+    base_y <- baseline_draw_value(baseline_panel, panel_params, coord)
 
     # Build segment data: unshaded segments are dimmed multiplicatively
     seg_data          <- transform(data, yend = y, y = base_y)
@@ -365,7 +365,7 @@ GeomPMFBar <- ggproto("GeomPMFBar", ggplot2::GeomCol,
     data$alpha <- dim_alpha(data$alpha, in_shade)
 
     if (any(!is.finite(data$ymin))) {
-      floor_y <- baseline_draw_value(NA_real_, panel_params)
+      floor_y <- baseline_draw_value(NA_real_, panel_params, coord)
       data$ymin[!is.finite(data$ymin)] <- floor_y
     }
 
