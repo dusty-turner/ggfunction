@@ -51,9 +51,13 @@ test_that("static overrides of package default mappings are silent", {
   )
 })
 
-test_that("layer mapping plus static value keeps the single native warning", {
+test_that("layer mapping plus static value warns as ggplot2 itself does", {
   # When the USER supplies both a mapping and a static value on the same
-  # layer, ggplot2's own defined-twice warning fires exactly once.
+  # layer, only ggplot2's own diagnostic appears. ggplot2 4.0.5 has none; the
+  # development version warns once that the aesthetic is "defined twice".
+  native <- testthat::capture_warnings(
+    ggplot2::geom_col(mapping = aes(alpha = after_stat(y)), alpha = 0.5)
+  )
   w <- testthat::capture_warnings(
     geom_pmf(
       fun = dbinom, xlim = c(0, 10), args = list(size = 10, prob = 0.3),
@@ -61,8 +65,7 @@ test_that("layer mapping plus static value keeps the single native warning", {
       alpha = 0.5
     )
   )
-  expect_length(w, 1)
-  expect_match(w, "defined twice")
+  expect_identical(w, native)
 })
 
 test_that("plot-global mapping plus layer static override is silent", {
