@@ -25,7 +25,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::covr, any::xml2
+          extra-packages: any::covr, any::xml2, github::dkahle/isobandf@0eca2d959e2737532807ce5a2441acfbde7cf062
           needs: coverage
 
       - name: Test coverage
