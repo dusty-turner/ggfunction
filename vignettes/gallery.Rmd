@@ -87,13 +87,13 @@ p1 + p2 + p3
 
 ## Adaptive contours
 
-Function contours are traced by the quadtree in
-[isobandf](https://github.com/dkahle/isobandf), which concentrates
+When the optional [isobandf](https://github.com/dkahle/isobandf) package is
+installed, function contours are traced by its quadtree, which concentrates
 evaluations near the requested levels. Below: a single zero set, a filled
 annulus whose hole stays open, and the level set $x^2 - y^3 = 0$ with its
 cusp at the origin, traced with a finer `max_depth`.
 
-```{r adaptive-contours, fig.width = 9, fig.height = 3}
+```{r adaptive-contours, fig.width = 9, fig.height = 3, eval = requireNamespace("isobandf", quietly = TRUE)}
 p1 <- ggplot() +
   geom_function_2d_1d(fun = function(v) sum(v^2) - 0.5, type = "contour",
                       breaks = 0, colour = "black") +

@@ -201,10 +201,11 @@ ggplot() +
 `geom_function_2d_1d()` visualizes a scalar field
 $f\colon \mathbb{R}^2 \to \mathbb{R}$ over `xlim` $\times$ `ylim`.
 Rasters evaluate it on an $n \times n$ grid; contours are traced
-adaptively by [isobandf](https://github.com/dkahle/isobandf). The
-function must accept a numeric vector of length 2 and return a scalar;
-extracting components with `x <- v[1]; y <- v[2]` is the recommended
-pattern. The example below renders
+adaptively when the optional
+[isobandf](https://github.com/dkahle/isobandf) package is installed, and
+on a grid otherwise. The function must accept a numeric vector of length
+2 and return a scalar; extracting components with `x <- v[1]; y <- v[2]`
+is the recommended pattern. The example below renders
 $f(x,y) = \sin(2\pi x) + \sin(2\pi y)$ as a raster heatmap (the default
 `type`).
 
@@ -259,12 +260,15 @@ ggplot() +
 
 <img src="man/figures/readme-2d-1d-filled-1.png" alt="" width="60%" />
 
-**Adaptive contours.** Contours of a function are traced by
-[isobandf](https://github.com/dkahle/isobandf)’s quadtree, which spends
-evaluations near the requested levels rather than on a uniform grid. A
-single numeric break goes straight to the backend, so a zero set costs a
-few hundred evaluations. Supplying `n` (or `method = "grid"`) keeps the
-earlier regular grid, and `contour_args` passes method controls such as
+**Adaptive contours.** With
+[isobandf](https://github.com/dkahle/isobandf) installed
+(`pak::pak("dkahle/isobandf")`), contours of a function are traced by
+its quadtree, which spends evaluations near the requested levels rather
+than on a uniform grid. Without it, a message says that a 50 $\times$ 50
+grid was used. A single numeric break goes straight to the backend, so a
+zero set costs a few hundred evaluations. Supplying `n` (or
+`method = "grid"`) always uses the regular grid, so the plot is the same
+on every computer, and `contour_args` passes method controls such as
 `max_depth`.
 
 ``` r

@@ -1,6 +1,13 @@
 # R/function2d-contours.R
 #
-# Function contours for geom_function_2d_1d(), traced by isobandf.
+# Function contours for geom_function_2d_1d().
+#
+# isobandf traces every method but the plain grid. It is a suggested package:
+# without it, the default method falls back to the grid with a message, and a
+# request that only isobandf can meet is an error. The plain grid is traced by
+# isoband, which ggplot2 already needs, whether or not isobandf is installed, so
+# `method = "grid"` gives the same contours everywhere. (isobandf's own grid
+# method makes the same isoband call.)
 #
 # Pipeline (one call per layer, from the contour stats' compute_layer()):
 #   1. resolve an increasing panel-space domain for every (PANEL, group) key;
@@ -9,9 +16,9 @@
 #      by its exact panel location within the key;
 #   3. choose one break vector for the whole layer, sampling each key's
 #      initial mesh first when the breaks are not numeric;
-#   4. trace every key with a single isobandf call that carries all levels,
+#   4. trace every key with a single backend call that carries all levels,
 #      widening automatic breaks once if refinement finds values outside them;
-#   5. flatten the isobandf lists into ggplot2's contour data contract.
+#   5. flatten the traced lists into ggplot2's contour data contract.
 
 #' @noRd
 function2d_contour_methods <- c(
@@ -40,6 +47,43 @@ function2d_control_methods <- list(
 # Interactive default for the finest adaptive depth (a 65 x 65 lattice).
 #' @noRd
 function2d_default_max_depth <- 6L
+
+# Default number of grid points along each axis.
+#' @noRd
+function2d_default_n <- 50L
+
+# ---------------------------------------------------------------------------
+# The optional isobandf backend
+# ---------------------------------------------------------------------------
+
+#' @noRd
+isobandf_installed <- function() requireNamespace("isobandf", quietly = TRUE)
+
+#' Say once per session that the default method is the grid here.
+#' @noRd
+function2d_inform_grid <- function() {
+  n <- function2d_default_n
+  cli::cli_inform(
+    c(
+      "The {.pkg isobandf} package is not installed, so function contours are traced on a regular {n} x {n} grid.",
+      "i" = "For adaptive contours, install it with {.code pak::pak(\"dkahle/isobandf\")}.",
+      "i" = "To use the grid without this message, set {.code method = \"grid\"}."
+    ),
+    .frequency = "once",
+    .frequency_id = "ggfunction_isobandf"
+  )
+}
+
+#' Stop when a request that only isobandf can meet is made without it.
+#' @noRd
+function2d_require_isobandf <- function(what, call = rlang::caller_env()) {
+  if (isobandf_installed()) return(invisible())
+  cli::cli_abort(c(
+    "{.code {what}} requires the {.pkg isobandf} package, which is not installed.",
+    "i" = "Install it with {.code pak::pak(\"dkahle/isobandf\")}.",
+    "i" = "Or use {.code method = \"grid\"} without {.arg contour_args}, which does not need it."
+  ), call = call)
+}
 
 # ---------------------------------------------------------------------------
 # Option validation (runs before `fun` is ever called)
@@ -155,13 +199,13 @@ function2d_check_contour_args <- function(contour_args, method,
   contour_args
 }
 
-#' Resolve the method, resolution and controls for a function contour, and
-#' validate their values with the backend's own checks. isobandf validates
-#' every control before sampling and never calls `f` when no levels are
-#' requested, so an empty-level call is a dry run.
+#' Resolve the method, backend, resolution and controls for a function contour,
+#' and validate their values. isobandf validates every control before sampling
+#' and never calls `f` when no levels are requested, so an empty-level call is
+#' a dry run.
 #'
-#' @return `list(method, adaptive, n, controls)`, where `controls` holds the
-#'   depths (adaptive methods) and any user controls.
+#' @return `list(method, backend, adaptive, n, controls)`, where `controls`
+#'   holds the depths (adaptive methods) and any user controls.
 #' @noRd
 function2d_contour_settings <- function(method = NULL, n = NULL,
                                         contour_args = list(),
@@ -175,7 +219,14 @@ function2d_contour_settings <- function(method = NULL, n = NULL,
       )
     }
   }
+  # Only the bare default falls back to the grid. Naming a method or a control
+  # is a request for isobandf, which must not be replaced silently.
+  default <- is.null(method) && is.null(n) && !length(contour_args)
   if (is.null(method)) method <- if (is.null(n)) "quadtree" else "grid"
+  if (default && !isobandf_installed()) {
+    function2d_inform_grid()
+    method <- "grid"
+  }
   adaptive <- method %in% function2d_adaptive_methods
 
   if (adaptive && !is.null(n)) {
@@ -198,9 +249,20 @@ function2d_contour_settings <- function(method = NULL, n = NULL,
       }
     }
   } else {
-    n <- n %||% 50L
+    n <- n %||% function2d_default_n
   }
 
+  if (method == "grid" && !length(controls)) {
+    return(list(
+      method = method, backend = "isoband", adaptive = FALSE,
+      n = function2d_check_n(n, call = call), controls = controls
+    ))
+  }
+
+  function2d_require_isobandf(
+    if (length(contour_args)) "contour_args" else paste0("method = \"", method, "\""),
+    call = call
+  )
   dry <- c(
     list(
       f = function(x, y) {
@@ -235,7 +297,23 @@ function2d_contour_settings <- function(method = NULL, n = NULL,
   } else {
     n <- as.integer(rep_len(n, 2L))
   }
-  list(method = method, adaptive = adaptive, n = n, controls = controls)
+  list(
+    method = method, backend = "isobandf", adaptive = adaptive,
+    n = n, controls = controls
+  )
+}
+
+#' Check the grid size as isobandf does, and return `c(nx, ny)`.
+#' @noRd
+function2d_check_n <- function(n, call = rlang::caller_env()) {
+  if (!is.numeric(n) || !length(n) %in% 1:2 || any(!is.finite(n)) ||
+      any(n < 2 | n != floor(n))) {
+    cli::cli_abort(c(
+      "Invalid contour settings for {.code method = \"grid\"}.",
+      "x" = "{.arg n} must be one or two whole numbers of at least 2."
+    ), call = call)
+  }
+  as.integer(rep_len(n, 2L))
 }
 
 #' Validate `bins`, `binwidth` and numeric `breaks` before sampling.
@@ -483,16 +561,28 @@ function2d_initial_mesh <- function(domain, settings) {
     ax <- seq(domain$x[1], domain$x[2], length.out = fine)[seq(1, fine, by = step)]
     ay <- seq(domain$y[1], domain$y[2], length.out = fine)[seq(1, fine, by = step)]
   } else {
-    ax <- seq(domain$x[1], domain$x[2], length.out = settings$n[1])
-    ay <- seq(domain$y[1], domain$y[2], length.out = settings$n[2])
+    axes <- function2d_grid_axes(domain, settings$n)
+    ax <- axes$x
+    ay <- axes$y
   }
   list(x = rep(ax, times = length(ay)), y = rep(ay, each = length(ax)))
+}
+
+#' @noRd
+function2d_grid_axes <- function(domain, n) {
+  list(
+    x = seq(domain$x[1], domain$x[2], length.out = n[1]),
+    y = seq(domain$y[1], domain$y[2], length.out = n[2])
+  )
 }
 
 #' Trace all levels (or all adjacent break pairs) of one key in one call, so
 #' every level shares the key's samples.
 #' @noRd
 function2d_trace <- function(state, breaks, settings, bands) {
+  if (settings$backend == "isoband") {
+    return(function2d_trace_grid(state, breaks, settings$n, bands))
+  }
   callback <- function(x, y) state$sampler$evaluate(x, y)
   base <- c(
     list(
@@ -510,11 +600,26 @@ function2d_trace <- function(state, breaks, settings, bands) {
   }
 }
 
+#' Trace the plain grid with isoband, sampling in isobandf's order.
+#' @noRd
+function2d_trace_grid <- function(state, breaks, n, bands) {
+  axes <- function2d_grid_axes(state$domain, n)
+  z <- state$sampler$evaluate(
+    rep(axes$x, each = n[2]), rep(axes$y, times = n[1])
+  )
+  dim(z) <- c(n[2], n[1])
+  if (bands) {
+    isoband::isobands(axes$x, axes$y, z, breaks[-length(breaks)], breaks[-1])
+  } else {
+    isoband::isolines(axes$x, axes$y, z, breaks)
+  }
+}
+
 # ---------------------------------------------------------------------------
 # Conversion to ggplot2's contour data
 # ---------------------------------------------------------------------------
 
-#' Flatten one key's isobandf list by entry index, keeping vertex and ring
+#' Flatten one key's traced list by entry index, keeping vertex and ring
 #' order and skipping empty entries without shifting later indices.
 #' @noRd
 function2d_iso_rows <- function(iso, breaks, group, bands, labels = NULL) {

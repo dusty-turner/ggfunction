@@ -390,6 +390,7 @@ counting <- function(f) {
 }
 
 test_that("a single explicit level goes straight to the quadtree", {
+  skip_if_not_installed("isobandf")
   lim <- c(-1, 1)
   ref <- isobandf::isolines_f(
     function(v) sum(v^2), lim, lim, levels = 0.5,
@@ -408,6 +409,7 @@ test_that("a single explicit level goes straight to the quadtree", {
 })
 
 test_that("numeric breaks sample exactly the backend's locations", {
+  skip_if_not_installed("isobandf")
   lim <- c(-1, 1)
   b <- c(0.25, 0.64, 1.2)
   f <- function(v) sum(v^2) + 0.2 * v[1]
@@ -433,6 +435,7 @@ test_that("numeric breaks sample exactly the backend's locations", {
 })
 
 test_that("every method matches direct isobandf results for lines and bands", {
+  skip_if_not_installed("isobandf")
   f <- function(v) sum(v^2) + 0.3 * v[1]
   b <- c(0.2, 0.5, 0.9)
   lim <- c(-1, 1)
@@ -459,6 +462,7 @@ test_that("every method matches direct isobandf results for lines and bands", {
 })
 
 test_that("contour_args reach the backend", {
+  skip_if_not_installed("isobandf")
   f <- function(v) sum(v^2)
   lim <- c(-1, 1)
   ref <- isobandf::isolines_f(
@@ -525,6 +529,7 @@ test_that("an explicit n keeps the regular grid and the default is adaptive", {
   contour_build(fun = rec$f, type = "contour", method = "grid", breaks = 0.5)
   expect_equal(rec$calls, 2500)
 
+  skip_if_not_installed("isobandf")
   rec <- counting(function(v) sum(v^2))
   contour_build(fun = rec$f, type = "contour", breaks = 0.5)
   expect_lt(rec$calls, 2500)
@@ -540,6 +545,7 @@ test_that("automatic breaks on a 50 x 50 grid call a point function 2500 times",
 })
 
 test_that("automatic adaptive breaks reuse the discovery samples", {
+  skip_if_not_installed("isobandf")
   lim <- c(-1, 1)
   f <- function(v) sum(v^2)
   rec <- counting(f)
@@ -553,6 +559,7 @@ test_that("automatic adaptive breaks reuse the discovery samples", {
 })
 
 test_that("automatic breaks widen once when refinement finds larger values", {
+  skip_if_not_installed("isobandf")
   hill <- function(v) v[1] + 3 * exp(-((v[1] - 0.02)^2 + (v[2] - 0.03)^2) / 0.002)
   rec <- counting(hill)
   expect_no_warning(d <- contour_build(fun = rec$f, type = "contour_filled"))
@@ -579,6 +586,7 @@ test_that("explicit and user-function breaks are never widened", {
 })
 
 test_that("incomplete coverage after widening warns once", {
+  skip_if_not_installed("isobandf")
   steep <- function(v) v[1] + 12 * exp(-((v[1] - 0.0625)^2 + (v[2] - 0.0625)^2) / 0.002)
   w <- testthat::capture_warnings(contour_build(fun = steep, type = "contour_filled"))
   expect_length(w, 1)
@@ -641,7 +649,8 @@ test_that("disjoint loops at one level get their own groups", {
   expect_equal(length(unique(d$group)), 2)
   expect_setequal(unique(d$piece), 1:2)
   centres <- sort(tapply(d$x, d$group, mean))
-  expect_equal(as.vector(centres), c(-0.5, 0.5), tolerance = 0.01)
+  # The mean of the vertices; the grid spaces them less evenly.
+  expect_equal(as.vector(centres), c(-0.5, 0.5), tolerance = 0.02)
 })
 
 test_that("an empty middle interval and a masked region keep the factor levels", {
@@ -889,6 +898,7 @@ test_that("all input conventions trace the same contours", {
 })
 
 test_that("vectorized calls follow the backend's batches", {
+  skip_if_not_installed("isobandf")
   batches <- 0L
   f <- function(x, y) {
     batches <<- batches + 1L
@@ -913,6 +923,7 @@ test_that("callback errors explain the calling convention", {
 })
 
 test_that("difficult curves match the backend method by method", {
+  skip_if_not_installed("isobandf")
   cases <- isobandf::singular_contours(c(0.03, -0.02))
   for (name in c("cusp", "crossing")) {
     case <- cases[[name]]
@@ -938,6 +949,7 @@ test_that("difficult curves match the backend method by method", {
 })
 
 test_that("a small loop missed at min_depth 4 reappears at min_depth 5", {
+  skip_if_not_installed("isobandf")
   blip <- function(v) sum((v - 1/16)^2) - 0.04^2
   w <- testthat::capture_warnings(
     d4 <- contour_build(fun = blip, type = "contour", breaks = 0)
@@ -950,6 +962,24 @@ test_that("a small loop missed at min_depth 4 reappears at min_depth 5", {
   expect_gt(nrow(d5), 0)
   r <- sqrt((d5$x - 1/16)^2 + (d5$y - 1/16)^2)
   expect_equal(mean(r), 0.04, tolerance = 0.05)
+})
+
+# --- without isobandf ---
+
+test_that("without isobandf the default draws what method = \"grid\" draws", {
+  f <- function(v) sin(2 * v[1]) + v[2]^2
+  for (type in c("contour", "contour_filled")) {
+    with <- contour_build(fun = f, type = type, method = "grid")
+    without <- local({
+      local_mocked_bindings(isobandf_installed = function() FALSE)
+      rlang::reset_message_verbosity("ggfunction_isobandf")
+      expect_message(d <- contour_build(fun = f, type = type), "isobandf")
+      d
+    })
+    expect_gt(nrow(with), 0)
+    expect_identical(without, with, label = type)
+  }
+  rlang::reset_message_verbosity("ggfunction_isobandf")
 })
 
 # --- option validation ---
@@ -1004,6 +1034,7 @@ test_that("invalid contour settings fail before fun is called", {
   expect_equal(calls, 0L)
 
   # Layers built directly are validated at build time, still before sampling.
+  skip_if_not_installed("isobandf")
   expect_error(
     ggplot_build(ggplot() + layer(
       stat = StatFunction2dContour, geom = "contour", position = "identity",

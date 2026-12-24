@@ -109,6 +109,7 @@ test_that("close breaks gain precision until they print distinctly", {
 # --- settings ---------------------------------------------------------------
 
 test_that("method defaults to the quadtree, and n selects the grid", {
+  skip_if_not_installed("isobandf")
   s <- function2d_contour_settings()
   expect_equal(s$method, "quadtree")
   expect_true(s$adaptive)
@@ -130,6 +131,7 @@ test_that("method defaults to the quadtree, and n selects the grid", {
 })
 
 test_that("controls are validated before sampling", {
+  skip_if_not_installed("isobandf")
   expect_error(function2d_contour_settings(method = "foo"), "method")
   expect_error(function2d_contour_settings(method = "quadtree", n = 20), "regular grid")
   expect_error(
@@ -183,6 +185,68 @@ test_that("controls are validated before sampling", {
   }
 })
 
+# --- without isobandf -------------------------------------------------------
+
+without_isobandf <- function(env = parent.frame()) {
+  local_mocked_bindings(isobandf_installed = function() FALSE, .env = env)
+  rlang::reset_message_verbosity("ggfunction_isobandf")
+  withr::defer(rlang::reset_message_verbosity("ggfunction_isobandf"), envir = env)
+}
+
+test_that("without isobandf the default is the grid, and says so once", {
+  without_isobandf()
+  expect_message(s <- function2d_contour_settings(), "regular 50 x 50 grid")
+  expect_equal(s$method, "grid")
+  expect_equal(s$backend, "isoband")
+  expect_equal(s$n, c(50L, 50L))
+  expect_no_message(function2d_contour_settings())
+})
+
+test_that("the grid needs no isobandf and gives no message", {
+  without_isobandf()
+  expect_no_message(s <- function2d_contour_settings(method = "grid"))
+  expect_equal(s$n, c(50L, 50L))
+  expect_no_message(s <- function2d_contour_settings(n = c(80, 60)))
+  expect_equal(s$n, c(80L, 60L))
+  for (n in list(1, 10.5, c(5, 5, 5), NA, "a", Inf)) {
+    expect_error(function2d_contour_settings(n = n), "Invalid contour settings")
+  }
+})
+
+test_that("a request only isobandf can meet is an error without it", {
+  without_isobandf()
+  for (m in setdiff(function2d_contour_methods, "grid")) {
+    expect_error(function2d_contour_settings(method = m), "requires the isobandf package")
+  }
+  expect_error(function2d_contour_settings(contour_args = list(max_depth = 8)), "requires the isobandf package")
+  expect_error(function2d_contour_settings(n = 20, contour_args = list(refine = 1)), "requires the isobandf package")
+  # A mistake is still reported as one.
+  expect_error(function2d_contour_settings(contour_args = list(foo = 1)), "unknown")
+  expect_error(function2d_contour_settings(method = "foo"), "method")
+})
+
+test_that("the plain grid is what isobandf's grid method draws", {
+  skip_if_not_installed("isobandf")
+  # Infinite and missing values included.
+  f <- function(x, y) ifelse(x > 0.8, Inf, ifelse(x < -0.9, NA, x^2 + y^2 - x * y))
+  domain <- list(x = c(-1, 1), y = c(-1, 2))
+  state <- list(domain = domain, sampler = function2d_sampler(f, list(), "xy", identity, identity))
+  n <- c(31L, 22L)
+  b <- c(-Inf, 0.2, 0.7, Inf)
+  strip <- function(iso) lapply(iso, function(e) list(x = e$x, y = e$y, id = e$id))
+  common <- list(f = f, xlim = domain$x, ylim = domain$y, method = "grid", n = n)
+  expect_equal(
+    strip(function2d_trace_grid(state, b[2:3], n, bands = FALSE)),
+    strip(do.call(isobandf::isolines_f, c(common, list(levels = b[2:3])))),
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    strip(function2d_trace_grid(state, b, n, bands = TRUE)),
+    strip(do.call(isobandf::isobands_f, c(common, list(levels_low = b[-4], levels_high = b[-1])))),
+    ignore_attr = TRUE
+  )
+})
+
 # --- sampling ---------------------------------------------------------------
 
 test_that("the sampler caches by exact panel location", {
@@ -229,6 +293,7 @@ test_that("the sampler mirrors isobandf's value checks", {
 })
 
 test_that("the initial mesh is the backend's discovery mesh", {
+  skip_if_not_installed("isobandf")
   for (depths in list(c(4L, 6L), c(2L, 5L), c(3L, 3L))) {
     settings <- function2d_contour_settings(
       contour_args = list(min_depth = depths[1], max_depth = depths[2])

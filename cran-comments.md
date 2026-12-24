@@ -15,6 +15,11 @@ Updated local checks after the final figure and confidence-display revisions:
 
 ## Notes
 
+The suggested package 'isobandf' is not on CRAN. The Description field says
+where to obtain it, as the CRAN policy asks. It is used conditionally
+everywhere: without it, contours are traced on a regular grid with 'isoband',
+and the tests and vignette sections that need it are skipped.
+
 The adjusted as-CRAN check above disables remote incoming and system-clock
 checks for this network-restricted local environment. During package dependency
 checking, R printed repository-index access warnings for CRAN/Bioconductor, but

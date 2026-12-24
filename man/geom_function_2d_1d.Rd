@@ -94,7 +94,7 @@ in data coordinates. Defaults to \code{c(-1, 1)} for a function-only layer.}
 \item{n}{Number of grid points along each axis: one number or \code{c(nx, ny)}.
 Rasters use 50 when it is omitted. For function contours, supplying \code{n}
 requests a regular grid (\code{method = "grid"}). Omit it to trace contours
-with the adaptive quadtree. Defaults to \code{50} in \code{stat_function_2d_1d}.}
+with the default \code{method}. Defaults to \code{50} in \code{stat_function_2d_1d}.}
 
 \item{args}{A named list of additional arguments passed to \code{fun}. They are
 never passed to the contouring backend, so names such as \code{n}, \code{method}
@@ -119,11 +119,12 @@ and returns breaks. Only used when \code{type} is \code{"contour"} or
 draws only the zero set. Filled contours need at least two increasing
 breaks, and accept \code{-Inf} and \code{Inf} as outer endpoints.}
 
-\item{method}{For function contours, how \pkg{isobandf} samples \code{fun}:
-\code{"quadtree"}, \code{"trace"}, \code{"grid"}, \code{"triangles"}, \code{"dual"},
-\code{"surface_nets"} or \code{"project"}. The default \code{NULL} selects
-\code{"quadtree"}, or \code{"grid"} when \code{n} is supplied. See the "Function
-contours" section and \code{\link[isobandf:isolines_f]{isobandf::isolines_f()}}.}
+\item{method}{For function contours, how \code{fun} is sampled: \code{"quadtree"},
+\code{"trace"}, \code{"grid"}, \code{"triangles"}, \code{"dual"}, \code{"surface_nets"} or
+\code{"project"}. The default \code{NULL} selects \code{"grid"} when \code{n} is supplied.
+Otherwise it selects \code{"quadtree"} if \pkg{isobandf} is installed, and
+\code{"grid"}, with a message, if it is not. Every method except \code{"grid"}
+requires \pkg{isobandf}. See the "Function contours" section.}
 
 \item{input}{For function contours, how \code{fun} is called. \code{"point"}
 (default) passes one length-2 vector \code{c(x_eval, y_eval)} per call.
@@ -133,7 +134,7 @@ location. \code{"data.frame"} passes one data frame with columns \code{x} and \c
 \code{fun} is never called to guess its convention.}
 
 \item{contour_args}{For function contours, a named list of method controls
-passed to \pkg{isobandf}. The controls are \code{min_depth} and \code{max_depth}
+passed to \pkg{isobandf}, which must be installed. The controls are \code{min_depth} and \code{max_depth}
 (adaptive methods), \code{lipschitz} (\code{"quadtree"}, \code{"dual"},
 \code{"surface_nets"} and \code{"project"}), \code{project_depth} (\code{"project"}),
 \code{decider} (all except \code{"triangles"}) and \code{refine} (all methods).
@@ -153,15 +154,24 @@ A \code{ggplot2} layer.
 \code{geom_function_2d_1d} adds a layer that visualizes a scalar-valued function
 of two variables, \eqn{z = f(x, y)}, as a raster or contour plot. Rasters
 are evaluated on a regular grid. Contours of a supplied function are traced
-by the \pkg{isobandf} package, adaptively by default.
+adaptively when the optional \pkg{isobandf} package is installed, and on a
+regular grid otherwise.
 }
 \section{Function contours}{
 
 With \code{fun} and \code{type = "contour"} or \code{"contour_filled"}, the field is
-contoured directly by \code{\link[isobandf:isolines_f]{isobandf::isolines_f()}} or \code{\link[isobandf:isobands_f]{isobandf::isobands_f()}}.
-ggplot2 still handles scales, aesthetics, legends and drawing.
+contoured directly by the functions \code{isolines_f()} and \code{isobands_f()} of
+\pkg{isobandf}, or on a regular grid. ggplot2 still handles scales,
+aesthetics, legends and drawing.
 \itemize{
-\item \strong{Sampling.} By default the quadtree searches a 17 by 17 discovery mesh
+\item \strong{With and without \pkg{isobandf}.} The package is optional and is
+available from \url{https://github.com/dkahle/isobandf}. Without it, the
+default method is a 50 by 50 grid, and a message says so once per
+session. The two can differ in detail, so set \code{method} or \code{n} when a
+plot must look the same on every computer. \code{method = "grid"} never uses
+\pkg{isobandf}; any other \code{method}, and \code{contour_args}, are an error
+when it is missing.
+\item \strong{Sampling.} The quadtree searches a 17 by 17 discovery mesh
 (\code{min_depth = 4}). It then refines cells that straddle a level down to
 a 65 by 65 lattice (\code{max_depth = 6}), so evaluations concentrate near
 the requested contours. For a finer path, use
@@ -245,17 +255,26 @@ ggplot() +
 ggplot() +
   geom_function_2d_1d(fun = f, xlim = c(-5, 5), ylim = c(-5, 5), type = "contour_filled")
 
-# A single zero set, traced adaptively
+# A single zero set
 circle <- function(v) sum(v^2) - 0.5
 ggplot() +
   geom_function_2d_1d(fun = circle, type = "contour", breaks = 0) +
   coord_equal()
 
-# The earlier regular grid: supply n (or method = "grid")
+# A regular grid, with or without isobandf: supply n (or method = "grid")
 ggplot() +
   geom_function_2d_1d(fun = circle, type = "contour", n = c(80, 60))
 
-# A vectorized field, and a filled annulus with a hole traced more finely
+# A vectorized field, and a filled annulus with a hole
+ggplot() +
+  geom_function_2d_1d(
+    fun = function(x, y) x^2 + y^2, input = "xy",
+    type = "contour_filled", breaks = c(0.25, 0.64)
+  ) +
+  coord_equal()
+
+\dontshow{if (requireNamespace("isobandf", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# With isobandf, the same annulus traced more finely
 ggplot() +
   geom_function_2d_1d(
     fun = function(x, y) x^2 + y^2, input = "xy",
@@ -276,7 +295,7 @@ ggplot() +
     contour_args = list(min_depth = 5)
   ) +
   coord_equal()
-
+\dontshow{\}) # examplesIf}
 # Sinusoidal combination of sine and cosine
 f_sin_cos <- function(v) {
   x <- v[1]

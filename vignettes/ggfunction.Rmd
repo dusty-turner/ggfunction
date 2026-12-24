@@ -102,11 +102,13 @@ ggplot() +
 
 #### Adaptive contours
 
-Contours of a function are traced by the
-[isobandf](https://github.com/dkahle/isobandf) package. By default its
-quadtree searches a 17 by 17 discovery mesh and refines only the cells that
-straddle a requested level, down to a 65 by 65 lattice. Numeric `breaks` go
-straight to the backend, so a single zero set is cheap:
+Contours of a function are traced by the optional
+[isobandf](https://github.com/dkahle/isobandf) package when it is installed
+(`pak::pak("dkahle/isobandf")`). Its quadtree searches a 17 by 17 discovery
+mesh and refines only the cells that straddle a requested level, down to a 65
+by 65 lattice. Without isobandf, a message says that the contours were traced
+on a regular 50 by 50 grid. Numeric `breaks` go straight to the backend, so a
+single zero set is cheap:
 
 ```{r}
 circle <- function(v) sum(v^2) - 0.5
@@ -116,8 +118,9 @@ ggplot() +
   coord_equal()
 ```
 
-Supplying `n`, or `method = "grid"`, evaluates the regular grid used by
-earlier versions instead:
+Supplying `n`, or `method = "grid"`, always evaluates the regular grid used by
+earlier versions. The two methods can differ in detail, so do this when a plot
+must look the same whether or not isobandf is installed:
 
 ```{r}
 ggplot() +
@@ -138,13 +141,13 @@ ggplot() +
   coord_equal()
 ```
 
-Two depths control the quadtree. `max_depth` sets how finely a contour is
+Two depths control the quadtree, and setting them requires isobandf. `max_depth` sets how finely a contour is
 traced once it is found, and `min_depth` sets how fine the initial search is.
 A loop smaller than the discovery mesh can be missed entirely; this circle
 of radius 0.04 is invisible to the default search and appears once
 `min_depth` is raised from 4 to 5:
 
-```{r, warning = FALSE}
+```{r, warning = FALSE, eval = requireNamespace("isobandf", quietly = TRUE)}
 blip <- function(v) sum((v - 1/16)^2) - 0.04^2
 
 ggplot() +

@@ -29,18 +29,21 @@ Description: A 'ggplot2' extension for visualizing mathematical functions and
     probability density, mass, cumulative distribution, quantile, hazard,
     cumulative hazard, and survival functions, in both theoretical and
     empirical (including Kaplan-Meier) forms, with support for region and
-    highest-density-region shading.
+    highest-density-region shading. Contours of functions are traced adaptively
+    when the optional 'isobandf' package, available from
+    <https://github.com/dkahle/isobandf>, is installed, and on a regular grid
+    otherwise.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)
 Depends:
-    R (>= 4.1.0),
+    R (>= 3.5.0),
     ggplot2 (>= 4.0.0)
 Imports:
     ggvfields,
     ggdensity,
-    isobandf,
+    isoband,
     cli,
     rlang,
     grid,
@@ -48,11 +51,10 @@ Imports:
     stats
 URL: https://github.com/dusty-turner/ggfunction
 BugReports: https://github.com/dusty-turner/ggfunction/issues
-Remotes:
-    dkahle/isobandf@0eca2d959e2737532807ce5a2441acfbde7cf062
 Suggests:
     bench,
     codetools,
+    isobandf,
     knitr,
     patchwork,
     rmarkdown,

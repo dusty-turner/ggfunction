@@ -108,17 +108,16 @@ Mistakes in the same code that are now fixed:
 
 ## Function contours traced by isobandf
 
-* `geom_function_2d_1d()` now contours a supplied function directly with
-  `isobandf::isolines_f()` (`type = "contour"`) and `isobandf::isobands_f()`
-  (`type = "contour_filled"`). ggplot2 still handles scales, aesthetics,
-  legends and drawing. ggfunction now imports isobandf and requires
-  R >= 4.1.0.
-* Function contours use the adaptive quadtree by default: a 17 x 17
-  discovery mesh refined to a 65 x 65 lattice near the requested levels
-  (`max_depth = 6`). A single explicit level such as `breaks = 0` costs a
-  few hundred evaluations instead of 2,500. **Supplying `n` keeps the
-  previous regular grid**; `method = "grid"` with no `n` reproduces the
-  previous 50 x 50 default.
+* `geom_function_2d_1d()` now contours a supplied function directly.
+  [isobandf](https://github.com/dkahle/isobandf) traces the contours when it is
+  installed, with an adaptive quadtree: a 17 x 17 discovery mesh refined to a
+  65 x 65 lattice near the requested levels (`max_depth = 6`). A single explicit
+  level such as `breaks = 0` costs a few hundred evaluations instead of 2,500.
+* **isobandf is optional.** Without it, contours are traced on a regular
+  50 x 50 grid, as in earlier versions, and a message says so once per session.
+  Because the two can differ in detail, set `method` or `n` when a plot must
+  look the same on every computer: `method = "grid"` (or any `n`) does not use
+  isobandf. Any other `method`, and `contour_args`, are an error without it.
 * New arguments `method` (any of isobandf's seven methods), `input` (the
   calling convention: `"point"`, the default and previous convention, or
   `"xy"`, `"scalar"` or `"data.frame"`) and `contour_args` (a named list of
