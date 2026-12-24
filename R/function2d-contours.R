@@ -61,8 +61,7 @@ isobandf_installed <- function() requireNamespace("isobandf", quietly = TRUE)
 
 #' Say once per session that the default method is the grid here.
 #' @noRd
-function2d_inform_grid <- function() {
-  n <- function2d_default_n
+function2d_inform_grid <- function(n = function2d_default_n) {
   cli::cli_inform(
     c(
       "The {.pkg isobandf} package is not installed, so function contours are traced on a regular {n} x {n} grid.",
@@ -202,13 +201,15 @@ function2d_check_contour_args <- function(contour_args, method,
 #' Resolve the method, backend, resolution and controls for a function contour,
 #' and validate their values. isobandf validates every control before sampling
 #' and never calls `f` when no levels are requested, so an empty-level call is
-#' a dry run.
+#' a dry run. `n_default` and `depths` are the defaults of the calling layer.
 #'
 #' @return `list(method, backend, adaptive, n, controls)`, where `controls`
 #'   holds the depths (adaptive methods) and any user controls.
 #' @noRd
 function2d_contour_settings <- function(method = NULL, n = NULL,
                                         contour_args = list(),
+                                        n_default = function2d_default_n,
+                                        depths = c(4L, function2d_default_max_depth),
                                         call = rlang::caller_env()) {
   if (!is.null(method)) {
     if (!is.character(method) || length(method) != 1L || is.na(method) ||
@@ -224,7 +225,7 @@ function2d_contour_settings <- function(method = NULL, n = NULL,
   default <- is.null(method) && is.null(n) && !length(contour_args)
   if (is.null(method)) method <- if (is.null(n)) "quadtree" else "grid"
   if (default && !isobandf_installed()) {
-    function2d_inform_grid()
+    function2d_inform_grid(n_default)
     method <- "grid"
   }
   adaptive <- method %in% function2d_adaptive_methods
@@ -238,18 +239,18 @@ function2d_contour_settings <- function(method = NULL, n = NULL,
 
   controls <- function2d_check_contour_args(contour_args, method, call = call)
   if (adaptive) {
-    max_depth <- controls$max_depth %||% function2d_default_max_depth
+    max_depth <- controls$max_depth %||% depths[2]
     controls$max_depth <- max_depth
     if (is.null(controls$min_depth)) {
       controls$min_depth <- if (is.numeric(max_depth) && length(max_depth) == 1L &&
                                 !is.na(max_depth)) {
-        min(4L, max_depth)
+        min(depths[1], max_depth)
       } else {
-        4L
+        depths[1]
       }
     }
   } else {
-    n <- n %||% function2d_default_n
+    n <- n %||% n_default
   }
 
   if (method == "grid" && !length(controls)) {

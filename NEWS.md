@@ -1,5 +1,20 @@
 # ggfunction (development version)
 
+## Complex functions
+
+* **`geom_function_complex()` draws functions of a complex variable.** Each point
+  of the complex plane is colored by the value of the function there (domain
+  coloring). `type = "contour"` traces curves of constant modulus, argument,
+  real part or imaginary part, and draws no false lines along branch cuts or
+  through poles.
+* **`scale_fill_complex()` and `scale_colour_complex()` turn complex numbers into
+  colors.** The hue is the argument, and `style` says what the lightness shows:
+  `"modulus"` (the default), `"phase"`, `"bands"` or `"tiles"`. `palette` takes
+  any function from complex numbers to colors. The scales are the default for
+  every layer that maps a complex variable to `fill` or `colour`.
+* **`guide_complex()`** is their legend, a disc of complex numbers.
+* `vignette("complex-functions")` compares the styles.
+
 ## Statistical corrections
 
 These changes alter plots. Each was found by checking what the package draws

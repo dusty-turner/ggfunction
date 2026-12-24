@@ -25,7 +25,7 @@ Authors@R:
 Maintainer: Dusty Turner <dusty.s.turner@gmail.com>
 Description: A 'ggplot2' extension for visualizing mathematical functions and
     probability distributions in two-dimensional space. Provides geoms and
-    stats for scalar, parametric, and vector-valued functions as well as
+    stats for scalar, parametric, vector-valued, and complex functions as well as
     probability density, mass, cumulative distribution, quantile, hazard,
     cumulative hazard, and survival functions, in both theoretical and
     empirical (including Kaplan-Meier) forms, with support for region and
@@ -46,6 +46,7 @@ Imports:
     isoband,
     cli,
     rlang,
+    grDevices,
     grid,
     scales,
     stats
@@ -54,6 +55,7 @@ BugReports: https://github.com/dusty-turner/ggfunction/issues
 Suggests:
     bench,
     codetools,
+    farver,
     isobandf,
     knitr,
     patchwork,

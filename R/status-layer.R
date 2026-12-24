@@ -128,3 +128,24 @@ DiagnosticSampleLayer <- ggproto(
 diagnostic_layer <- function(...) {
   layer(..., layer_class = DiagnosticSampleLayer)
 }
+
+#' Layer that may map a complex variable to a color.
+#'
+#' ggplot2 finds the default scale of a complex variable by name, which works
+#' only while ggfunction is attached. This layer supplies the scale itself, so
+#' `ggfunction::geom_function_complex()` works without `library()`.
+#' @noRd
+ComplexColourLayer <- ggproto(
+  "ComplexColourLayer", .layer_template,
+  map_statistic = function(self, data, plot) {
+    out <- ggproto_parent(.layer_template, self)$map_statistic(data, plot)
+    for (aes in intersect(c("fill", "colour"), names(out))) {
+      if (is.complex(out[[aes]]) && !plot@scales$has_scale(aes)) {
+        plot@scales$add(complex_scale(
+          aes, ggplot2::waiver(), "modulus", NULL, "grey50", guide_complex()
+        ))
+      }
+    }
+    out
+  }
+)
