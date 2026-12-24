@@ -26,6 +26,8 @@ library(ggfunction)
    - `geom_function_1d_2d()`: $\mathbb{R} \to \mathbb{R}^2$ (parametric curves)
    - `geom_function_2d_1d()`: $\mathbb{R}^2 \to \mathbb{R}$ (scalar fields, raster/contour)
    - `geom_function_2d_2d()`: $\mathbb{R}^2 \to \mathbb{R}^2$ (vector fields)
+   - `geom_function_complex()`: $\mathbb{C} \to \mathbb{C}$ (domain coloring, contours);
+     see `vignette("complex-functions")`
 
 2. **Probability distributions** -- specialized geoms for distribution functions:
    - `geom_pdf()`: probability density function

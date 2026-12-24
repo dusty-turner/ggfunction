@@ -19,6 +19,8 @@
 ^revision-specs$
 ^inst/benchmarks/results$
 ^vignettes/.*\.html$
+^vignettes/complex-functions\.md$
+^vignettes/complex-functions_files$
 Rplots\.pdf$
 dusty_files*
 ^cran-comments\.md$

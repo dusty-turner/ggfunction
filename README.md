@@ -36,6 +36,8 @@ paragraph back to development-install wording. -->
 
 For focused workflows, see:
 
+- `vignette("complex-functions", package = "ggfunction")` for the color
+  styles and contours of complex functions.
 - `vignette("probability-geoms", package = "ggfunction")` for PDFs,
   PMFs, CDFs, support-aware probability shading, and HDRs.
 - `vignette("empirical-geoms", package = "ggfunction")` for ECDF, EQF,
@@ -92,6 +94,7 @@ The package is organized around four families of geoms:
 |  | `geom_function_1d_2d()` | $\mathbb{R} \to \mathbb{R}^2$ | Parametric curves |
 |  | `geom_function_2d_1d()` | $\mathbb{R}^2 \to \mathbb{R}$ | Scalar fields (raster, contour, filled contour) |
 |  | `geom_function_2d_2d()` | $\mathbb{R}^2 \to \mathbb{R}^2$ | Vector fields (arrows, streamlines) |
+|  | `geom_function_complex()` | $\mathbb{C} \to \mathbb{C}$ | Complex functions (domain coloring, contours) |
 | **Probability** | `geom_pdf()` |  | Probability density function |
 |  | `geom_pdf_2d()` |  | Bivariate PDF highest density regions (via ggdensity) |
 |  | `geom_pmf()` |  | Probability mass function (lollipop) |
@@ -326,6 +329,29 @@ ggplot() +
 ```
 
 <img src="man/figures/readme-2d-2d-stream-1.png" alt="" width="60%" />
+
+### Complex functions: `geom_function_complex()`
+
+`geom_function_complex()` colors each point $z$ of the complex plane by
+the value $f(z)$. The hue is the argument, and by default the lightness
+is the modulus, so zeros are black and poles are white.
+`type = "contour"` traces curves of constant modulus, argument, real
+part or imaginary part. The function takes and returns complex vectors.
+This is $f(z) = (z^2 + 1)/(z^2 - 1)$:
+
+``` r
+f <- function(z) (z^2 + 1) / (z^2 - 1)
+
+ggplot() +
+  geom_function_complex(fun = f, xlim = c(-2, 2), ylim = c(-2, 2)) +
+  coord_equal()
+```
+
+<img src="man/figures/readme-complex-1.png" alt="" width="60%" />
+
+`scale_fill_complex()` has other styles.
+`vignette("complex-functions", package = "ggfunction")` compares them
+all.
 
 ## Probability Distributions
 

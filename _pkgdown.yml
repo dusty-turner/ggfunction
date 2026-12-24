@@ -17,6 +17,8 @@ navbar:
           href: articles/getting-started.html
         - text: Gallery of Visualizations
           href: articles/gallery.html
+        - text: Complex Functions
+          href: articles/complex-functions.html
         - text: Probability Geoms
           href: articles/probability-geoms.html
         - text: Empirical Geoms
@@ -44,6 +46,7 @@ articles:
     contents:
       - getting-started
       - gallery
+      - complex-functions
       - probability-geoms
       - empirical-geoms
       - sample-aesthetic
@@ -61,6 +64,11 @@ reference:
       - geom_function_1d_2d
       - geom_function_2d_1d
       - geom_function_2d_2d
+  - title: "Complex Functions"
+    contents:
+      - geom_function_complex
+      - scale_fill_complex
+      - guide_complex
   - title: "Probability Distributions"
     contents:
       - geom_pdf
