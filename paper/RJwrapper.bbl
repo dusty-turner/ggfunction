@@ -1,4 +1,4 @@
-\begin{thebibliography}{27}
+\begin{thebibliography}{28}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -24,6 +24,13 @@ A.~Almeida, A.~Loy, and H.~Hofmann.
   2025.
 \newblock URL \url{https://CRAN.R-project.org/package=qqplotr}.
 \newblock R package version 0.0.7.
+
+\bibitem[Borgan and Liest{\o}l(1990)]{borgan1990note}
+{\O}.~Borgan and K.~Liest{\o}l.
+\newblock A note on confidence intervals and bands for the survival function
+  based on transformations.
+\newblock \emph{Scandinavian Journal of Statistics}, 17\penalty0 (1):\penalty0
+  35--41, 1990.
 
 \bibitem[Campitelli(2024)]{metR}
 E.~Campitelli.

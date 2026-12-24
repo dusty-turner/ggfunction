@@ -52,6 +52,7 @@ Remotes:
     dkahle/isobandf@0eca2d959e2737532807ce5a2441acfbde7cf062
 Suggests:
     bench,
+    codetools,
     knitr,
     patchwork,
     rmarkdown,

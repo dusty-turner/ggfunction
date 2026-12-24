@@ -46,8 +46,9 @@ ggplot() +
   )
 ```
 
-Highest-density regions are grid approximations. Use `hdr_xlim` when the HDR
-threshold should be computed on a wider interval than the visible window.
+A highest-density region is computed relative to the mass inside `hdr_xlim`,
+which defaults to the visible window. Set `hdr_xlim` when the window cuts off part
+of the distribution.
 
 ```{r hdr}
 f_mix <- function(x) 0.55 * dnorm(x, -1.8, 0.45) + 0.45 * dnorm(x, 1.6, 0.35)

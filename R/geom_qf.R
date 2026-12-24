@@ -43,17 +43,17 @@
 #' @param xlim A numeric vector of length 2 giving the probability range over
 #'   which to draw the quantile function, with
 #'   `0 <= xlim[1] < xlim[2] <= 1`. Defaults to `NULL`, which draws over
-#'   (0, 1). Note this differs from [geom_qf_discrete()], where `xlim` limits
+#'   all of `[0, 1]`. Note this differs from [geom_qf_discrete()], where `xlim` limits
 #'   the displayed support values.
 #' @param check Logical; if `TRUE`, issue a diagnostic when the computed
 #'   quantile values are not monotonically non-decreasing or leave the declared
 #'   `support`. Use `FALSE` to suppress this check.
 #' @param check_tol Numeric tolerance used by the quantile validity check.
 #' @param n Number of probability points at which to evaluate `fun`. Defaults to 101.
-#'   Points are placed at [Chebyshev nodes](https://en.wikipedia.org/wiki/Chebyshev_nodes)
-#'   of the first kind on $(0, 1)$, which cluster
-#'   near 0 and 1 where quantile functions are typically most curved, and never include
-#'   the exact endpoints (avoiding \eqn{\pm\infty} for unbounded distributions).
+#'   These are 0, 1 and the [Chebyshev nodes](https://en.wikipedia.org/wiki/Chebyshev_nodes)
+#'   of the first kind between them, which cluster
+#'   near 0 and 1 where quantile functions are typically most curved. Where the
+#'   quantile at 0 or 1 is infinite, the curve runs off the panel.
 #' @param args A named list of additional arguments to pass to `fun`, `cdf_fun`,
 #'   `pdf_fun`, or `survival_fun`.
 #' @param support A numeric vector of length 2 giving the computational support
@@ -108,7 +108,7 @@ geom_qf <- function(mapping = NULL,
                     ...,
                     na.rm = FALSE,
                     show.legend = NA,
-                    inherit.aes = TRUE,
+                    inherit.aes = FALSE,
                     fun = NULL,
                     cdf_fun = NULL,
                     pdf_fun = NULL,
@@ -185,8 +185,10 @@ StatQF <- ggproto("StatQF", Stat,
       support = support
     )
 
-    k <- seq_len(n)
-    p_vals <- (1 - cos((2 * k - 1) * pi / (2 * n))) / 2
+    # Chebyshev nodes between the two ends. At p = 0 and p = 1 the quantile can
+    # be infinite, which draws the curve off the panel there.
+    k <- seq_len(max(0, n - 2))
+    p_vals <- c(0, (1 - cos((2 * k - 1) * pi / (2 * (n - 2)))) / 2, 1)
 
     if (!is.null(xlim)) {
       if (!is.numeric(xlim) || length(xlim) != 2 || any(!is.finite(xlim)) ||
@@ -196,10 +198,26 @@ StatQF <- ggproto("StatQF", Stat,
       p_vals <- xlim[1] + (xlim[2] - xlim[1]) * p_vals
     }
 
-    q_vals <- fun_injected(p_vals)
+    inside <- p_vals > 0 & p_vals < 1
+    q_vals <- rep(NA_real_, length(p_vals))
+    q_vals[inside] <- fun_injected(p_vals[inside])
+    # Not every quantile function can be evaluated at 0 or 1, and not every
+    # scale can show the result: a quantile of 0 has no place on a log scale.
+    for (i in which(!inside)) {
+      q_vals[i] <- tryCatch(
+        suppressWarnings(fun_injected(p_vals[i])),
+        error = function(e) NA_real_
+      )
+    }
+    y_panel <- suppressWarnings(scale_forward(scales$y, q_vals))
+    shown <- inside | (!is.na(y_panel) & is.finite(y_panel) == is.finite(q_vals))
+    p_vals <- p_vals[shown]
+    q_vals <- q_vals[shown]
 
     if (ggfunction_check_enabled(check)) {
-      invisible(check_qf_validity(q_vals, support = support, tol = check_tol))
+      invisible(check_qf_validity(
+        q_vals[p_vals > 0 & p_vals < 1], support = support, tol = check_tol
+      ))
     }
 
     # The default mapping routes `p` to the x position and `x` (the raw

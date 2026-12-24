@@ -31,7 +31,7 @@ geom_ecdf_km(
   conf_int = TRUE,
   level = 0.95,
   conf_alpha = 0.4,
-  ep_range = NULL,
+  ep_range = c(0.05, 0.95),
   censor_marks = TRUE,
   censor_shape = 3,
   censor_size = 2
@@ -142,25 +142,18 @@ If \code{NULL} (the default), segments are shown when there are 50 or fewer
 points and hidden otherwise.}
 
 \item{conf_int}{Logical. If \code{TRUE} (the default), draws a simultaneous
-EP confidence band around the KM curve.}
+equal-precision confidence band around the KM curve.}
 
 \item{level}{Confidence level for the band. Defaults to \code{0.95}.}
 
 \item{conf_alpha}{Alpha (transparency) of the confidence ribbon. Defaults
 to \code{0.4}.}
 
-\item{ep_range}{Optional numeric vector \code{c(a_L, a_U)} prespecifying the
-equal-precision transformed-time domain of the simultaneous confidence
-band, validated as \verb{0 < a_L < a_U < 1}. The band is restricted to event
-times whose transformed times fall inside this range, and the critical
-value is computed from the supplied endpoints. When \code{NULL} (the
-default), the first and last valid transformed times are used — a
-data-adaptive plug-in band that is approximate rather than an
-unqualified nominal simultaneous-confidence procedure. Rows where the
-Greenwood variance is undefined (for example the terminal event when
-everyone remaining fails) are never part of the band; the last valid
-interval is carried to the end of follow-up as a non-inferential
-geometric anchor.}
+\item{ep_range}{Numeric vector \code{c(a_L, a_U)} with \verb{0 < a_L < a_U < 1}: the
+transformed times over which the band is simultaneous. Defaults to
+\code{c(0.05, 0.95)}; see the section on the confidence band. Use \code{NULL} to
+span every event time with a finite variance estimate. The endpoints then
+depend on the data, which the theory does not allow for.}
 
 \item{censor_marks}{Logical. If \code{TRUE} (the default), draws "+" marks at
 censoring times on the survival curve.}
@@ -177,29 +170,46 @@ A ggplot2 layer, or a list of layers when \code{conf_int = TRUE} or
 \code{geom_ecdf_km()} computes the Kaplan-Meier product-limit survival estimator
 from right-censored data and renders it as a decreasing step function
 starting at 1, using the same visual conventions as
-\code{\link[=geom_survival_discrete]{geom_survival_discrete()}}. An optional simultaneous confidence band
-(defaulting to 95\%) is drawn around the curve using the equal-precision (EP)
-construction of Nair (1984), and censoring times are marked with "+"
-symbols by default.
+\code{\link[=geom_survival_discrete]{geom_survival_discrete()}}. By default a simultaneous 95\% confidence band is
+drawn around the curve, and censoring times are marked with "+" symbols.
 }
 \details{
 The Kaplan-Meier estimator at event time \eqn{t_j} is
 \deqn{\hat{S}(t) = \prod_{t_j \le t} \left(1 - \frac{d_j}{n_j}\right),}
 where \eqn{d_j} is the number of events and \eqn{n_j} is the number at risk
-just before \eqn{t_j}.
-
-The simultaneous confidence band uses the Greenwood variance estimator
-\deqn{\widehat{\mathrm{Var}}[\hat{S}(t)] = \hat{S}(t)^2 \sum_{t_j \le t}
-\frac{d_j}{n_j(n_j - d_j)}}
-with the equal-precision (EP) critical value of Nair (1984), giving bounds
-\eqn{\hat{S}(t) \pm c_{\mathrm{EP}}\,\mathrm{se}(t)} clipped to
-\eqn{[0, 1]}. The EP critical value \eqn{c_{\mathrm{EP}}} is derived from
-the asymptotic distribution of the standardized KM process. It depends on
-endpoints \eqn{a(t) = nG(t)/(1 + nG(t))}, where \eqn{G(t)} is Greenwood's
-cumulative variance term, evaluated at the first and last valid event-time
-values. The resulting band is simultaneous (valid at all \eqn{t} jointly),
-not merely pointwise, and is asymptotically correct.
+just before \eqn{t_j}. The curve ends at the last follow-up time, because the
+data say nothing about later times. If the last subject has the event, the
+estimate is 0 from then on, and the curve runs to the panel edge.
 }
+\section{Confidence band}{
+
+The band is simultaneous: with probability of about \code{level}, it contains the
+whole survival curve over the times it spans, not just the curve at one
+chosen time. It is Nair's (1984) equal-precision (EP) band, computed on the
+arcsine-square-root scale of Borgan and Liestøl (1990).
+
+Let \eqn{G(t) = \sum_{t_j \le t} d_j / \{n_j(n_j - d_j)\}} be Greenwood's sum,
+so that \eqn{\hat{S}(t) \sqrt{G(t)}} is the standard error of
+\eqn{\hat{S}(t)}. The limits are
+\deqn{\sin^2\left\{\sin^{-1}\sqrt{\hat{S}(t)} \pm
+\frac{c}{2} \sqrt{\frac{\hat{S}(t)\,G(t)}{1 - \hat{S}(t)}}\right\},}
+with the angle kept in \eqn{[0, \pi/2]}. The limits therefore stay in
+\eqn{[0, 1]} without clipping. Without censoring the angle has the constant
+half-width \eqn{c / (2\sqrt{n})}.
+
+The band runs from the first to the last event time at which
+\eqn{a(t) = n G(t) / \{1 + n G(t)\}} lies in \code{ep_range}. Without censoring,
+\eqn{a(t)} is the proportion of the sample that has failed by \eqn{t}, so the
+default \code{c(0.05, 0.95)} leaves out about the first and the last 5 percent of
+the events. Nothing is claimed outside the band: near the two ends the
+variance estimate rests on a handful of events or of subjects at risk. The
+critical value \eqn{c} depends only on \code{level} and \code{ep_range}.
+
+The band is asymptotic: no finite sample size guarantees its level. Simulated
+coverage, with and without censoring, is reported in
+\code{vignette("coverage-simulation", package = "ggfunction")}.
+}
+
 \section{Computed variables}{
 
 These are calculated by the \code{stat} part of the layer and can be accessed
@@ -257,6 +267,15 @@ df2 <- data.frame(
 ggplot(df2, aes(x = time, status = status, colour = group)) +
   geom_ecdf_km()
 
+}
+\references{
+Nair, V. N. (1984). Confidence bands for survival functions with censored
+data: a comparative study. \emph{Technometrics}, 26(3), 265--275.
+\doi{10.1080/00401706.1984.10487964}.
+
+Borgan, Ø., and Liestøl, K. (1990). A note on confidence intervals and bands
+for the survival function based on transformations. \emph{Scandinavian Journal of
+Statistics}, 17(1), 35--41.
 }
 \seealso{
 \code{\link[=geom_ecdf]{geom_ecdf()}} for complete (uncensored) data,

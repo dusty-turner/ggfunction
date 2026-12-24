@@ -250,6 +250,11 @@ StatQFDiscrete <- ggproto("StatQFDiscrete", Stat,
       cli::cli_abort("Supply only one of {.arg fun}, {.arg pmf_fun}, {.arg cdf_fun}, or {.arg survival_fun}.")
     }
 
+    # `below` is F just below the first atom. `total` is the mass of the whole
+    # distribution: 1 for a CDF, and the sum of the masses for a PMF.
+    below <- 0
+    total <- 1
+
     if (!is.null(fun)) {
       fun_injected <- function(p) rlang::inject(fun(p, !!!args))
       support_use <- if (!is.null(support)) {
@@ -280,6 +285,7 @@ StatQFDiscrete <- ggproto("StatQFDiscrete", Stat,
       cdf_vals <- validate_discrete_cdf_values(
         cdf_injected(x_vals), x_vals, arg = "cdf_fun", check = check
       )
+      below <- discrete_cdf_below(cdf_injected, x_vals, cdf_vals[1L], support)
       qdf <- data.frame(q = x_vals, p_right = cdf_vals)
     } else if (!is.null(pmf_fun)) {
       x_vals <- discrete_support(xlim = xlim, support = support)
@@ -288,11 +294,15 @@ StatQFDiscrete <- ggproto("StatQFDiscrete", Stat,
         pmf_fun, x_vals, args = args, arg = "pmf_fun", check = check
       )
       qdf <- data.frame(q = x_vals, p_right = cumsum(pmf_vals))
+      total <- NULL
     } else {
       x_vals <- discrete_support(xlim = xlim, support = support)
       surv_injected <- function(x) rlang::inject(survival_fun(x, !!!args))
       surv_vals <- validate_discrete_survival(
         surv_injected(x_vals), x_vals, arg = "survival_fun", check = check
+      )
+      below <- discrete_cdf_below(
+        function(x) 1 - surv_injected(x), x_vals, 1 - surv_vals[1L], support
       )
       qdf <- data.frame(q = x_vals, p_right = 1 - surv_vals)
     }
@@ -300,12 +310,12 @@ StatQFDiscrete <- ggproto("StatQFDiscrete", Stat,
     # True predecessor boundaries on the full computational set, then
     # zero-mass rows are dropped before constructing QF geometry, keeping the
     # earliest support value for a duplicated cumulative boundary.
-    qdf$p_left <- c(0, qdf$p_right[-nrow(qdf)])
+    qdf$p_left <- c(below, qdf$p_right[-nrow(qdf)])[seq_len(nrow(qdf))]
     mass <- qdf$p_right - qdf$p_left
     qdf$in_shade <- pmf_shade_index(
       mass, p = p, lower.tail = lower.tail,
       p_lower = p_lower, p_upper = p_upper,
-      shade_outside = shade_outside
+      shade_outside = shade_outside, below = below, total = total
     )
     qdf <- qdf[mass > 1e-12, , drop = FALSE]
 

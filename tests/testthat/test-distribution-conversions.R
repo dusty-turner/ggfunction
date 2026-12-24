@@ -129,3 +129,33 @@ test_that("an origin at or above the upper support endpoint aborts", {
     "origin"
   )
 })
+
+test_that("invalid sources stay visible in what is derived from them", {
+  # A decreasing "CDF" gives a negative density, which later checks report.
+  # Slopes that round-off could produce are zero.
+  expect_equal(cdf_to_pdf(function(x) 1 - pnorm(x))(0:1), -dnorm(0:1), tolerance = 1e-6)
+  expect_identical(cdf_to_pdf(function(x) 1 - 1e-9 * x)(0:1), c(0, 0))
+
+  chf <- survival_to_chf(function(x) c(1, 0.5, 0, -1e-17, NA)[x])
+  expect_no_warning(h <- chf(1:5))
+  expect_equal(h, c(0, log(2), Inf, Inf, NA))
+  # One warning for a survival function above 1, not one per call.
+  chf <- survival_to_chf(function(x) c(1.5, 0.5)[x])
+  expect_warning(chf(1:2), "greater than 1")
+  expect_no_warning(chf(1:2))
+})
+
+test_that("functions that return one number for many points are evaluated point by point", {
+  one <- function(x) 1
+  expect_no_warning(chf <- as_chf_1d(hf_fun = one, hf_lower = 0)(c(0, 1, 2.5)))
+  expect_equal(chf, c(0, 1, 2.5))
+  expect_equal(as_survival_1d(hf_fun = one, hf_lower = 0)(c(0, 1, 2.5)), exp(-c(0, 1, 2.5)))
+  expect_equal(as_cdf_1d(pdf_fun = one, support = c(0, 1))(c(0, 0.3, 1)), c(0, 0.3, 1))
+  expect_equal(as_pdf_1d(fun = one)(c(0, 0.3, 1)), c(1, 1, 1))
+  # Written for one point at a time: repeating its value would be wrong.
+  scalar <- function(x) exp(-sum(x^2) / 2) / sqrt(2 * pi)
+  x <- c(-1, 0, 2)
+  expect_equal(as_pdf_1d(fun = scalar)(x), dnorm(x))
+  expect_equal(as_cdf_1d(pdf_fun = scalar)(x), pnorm(x), tolerance = 1e-7)
+  expect_equal(as_pdf_1d(fun = one)(numeric(0)), numeric(0))
+})

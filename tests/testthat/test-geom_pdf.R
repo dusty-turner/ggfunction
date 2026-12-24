@@ -81,7 +81,7 @@ test_that("geom_pdf can suppress normalization diagnostics", {
   expect_silent(ggplotGrob(p))
 })
 
-test_that("geom_pdf checks normalization over final inherited x limits", {
+test_that("geom_pdf covers the panel of a histogram", {
   set.seed(1234)
   n <- 50
   df <- data.frame(x = rnorm(n))
@@ -94,12 +94,7 @@ test_that("geom_pdf checks normalization over final inherited x limits", {
     )
 
   expect_silent(ggplotGrob(p))
-
-  build <- ggplot_build(p)
-  f <- make_pdf_function(fun = dnorm, args = list(mean = mean(df$x), sd = sd(df$x)))
-  panel_data <- pdf_panel_data(build$data[[2]], build$layout$panel_params[[1]], f, 101)
-  hist_range <- range(build$data[[1]]$xmin, build$data[[1]]$xmax)
-  expect_equal(range(panel_data$x), hist_range, tolerance = 1e-12)
+  expect_equal(drawn_extent(p, "StatPDF"), c(0, 1), tolerance = 1e-8)
 })
 
 test_that("geom_pdf with shade_outside builds without error", {
@@ -115,8 +110,12 @@ test_that("geom_pdf shade_outside marks the complement of central interval", {
       p_lower = 0.025, p_upper = 0.975, shade_outside = TRUE)
   b <- ggplot_build(p)$data[[1]]
 
-  expect_true(all(b$in_shade[b$x_eval <= qnorm(0.025) | b$x_eval >= qnorm(0.975)]))
-  expect_false(any(b$in_shade[b$x_eval > qnorm(0.025) & b$x_eval < qnorm(0.975)]))
+  # The two boundary rows sit on the quantiles up to root-finding error.
+  inside <- abs(b$x_eval) < qnorm(0.975) - 1e-8
+  outside <- abs(b$x_eval) > qnorm(0.975) + 1e-8
+  expect_equal(sum(!inside & !outside), 2)
+  expect_true(all(b$in_shade[outside]))
+  expect_false(any(b$in_shade[inside]))
 })
 
 test_that("geom_pdf with shade_hdr builds without error (unimodal)", {
@@ -321,4 +320,84 @@ test_that("StatPDF errors when multiple sources provided", {
     ),
     "fun.*cdf_fun.*survival_fun.*qf_fun.*hf_fun"
   )
+})
+
+# ── Highest density regions ───────────────────────────────────────────────────
+
+hdr_edges <- function(...) {
+  d <- ggplot_build(ggplot() + geom_pdf(...))$data[[1]]
+  d <- d[order(d$x_eval), ]
+  flips <- which(diff(d$in_shade) != 0)
+  # The region's own end points are inside it.
+  ifelse(d$in_shade[flips], d$x_eval[flips], d$x_eval[flips + 1])
+}
+
+test_that("HDRs hold the coverage they claim", {
+  bimodal <- function(x) 0.4 * dnorm(x, -2, 0.4) + 0.6 * dnorm(x, 2, 0.8)
+  cases <- list(
+    list(dnorm, pnorm, c(-8, 8)),
+    list(function(x) dgamma(x, 3), function(x) pgamma(x, 3), c(0, 40)),
+    list(bimodal, function(x) 0.4 * pnorm(x, -2, 0.4) + 0.6 * pnorm(x, 2, 0.8), c(-8, 10))
+  )
+  for (case in cases) {
+    for (coverage in c(0.1, 0.5, 0.8, 0.95, 0.999)) {
+      e <- hdr_edges(fun = case[[1]], xlim = case[[3]], shade_hdr = coverage, n = 301)
+      expect_equal(length(e) %% 2, 0)
+      expect_equal(sum(case[[2]](e) * c(-1, 1)), coverage, tolerance = 5e-5)
+      # All end points have the same density: that defines the region.
+      expect_equal(case[[1]](e), rep(case[[1]](e[1]), length(e)), tolerance = 1e-8)
+    }
+  }
+})
+
+test_that("an HDR does not depend on the grid, the window or the axes", {
+  exact <- c(-1, 1) * qnorm(0.95)
+  for (n in c(20, 101, 500)) {
+    expect_equal(hdr_edges(fun = dnorm, xlim = c(-6, 6), n = n, shade_hdr = 0.9),
+                 exact, tolerance = 1e-4)
+  }
+  for (half in c(10, 1e3, 1e6)) {
+    expect_equal(
+      hdr_edges(fun = dnorm, xlim = c(-6, 6), hdr_xlim = c(-half, half),
+                shade_hdr = 0.9),
+      exact, tolerance = 1e-4
+    )
+  }
+  d <- ggplot_build(
+    ggplot() + geom_pdf(fun = dgamma, args = list(shape = 3), xlim = c(0.01, 30),
+                        shade_hdr = 0.9) + scale_x_log10() + scale_y_sqrt()
+  )$data[[1]]
+  expect_equal(
+    range(d$x_eval[d$in_shade]),
+    hdr_edges(fun = dgamma, args = list(shape = 3), xlim = c(0.01, 30), shade_hdr = 0.9),
+    tolerance = 1e-6
+  )
+})
+
+test_that("a part of the HDR narrower than the display grid is found", {
+  spike <- function(x) 0.5 * dnorm(x, 0.613, 0.001) + 0.5 * dnorm(x, 4, 1)
+  e <- hdr_edges(fun = spike, xlim = c(-2, 9), n = 21, shade_hdr = 0.6)
+  expect_length(e, 4)
+  expect_equal(e[1:2], 0.613 + c(-1, 1) * (0.613 - e[1]), tolerance = 1e-6)
+  mass <- function(x) 0.5 * pnorm(x, 0.613, 0.001) + 0.5 * pnorm(x, 4, 1)
+  expect_equal(sum(mass(e) * c(-1, 1)), 0.6, tolerance = 1e-4)
+})
+
+test_that("a density that is infinite at its endpoints has an HDR", {
+  e <- function(x) dbeta(x, 0.5, 0.5)
+  d <- ggplot_build(
+    ggplot() + geom_pdf(fun = e, xlim = c(0.001, 0.999), hdr_xlim = c(0, 1),
+                        support = c(0, 1), shade_hdr = 0.5)
+  )$data[[1]]
+  # The region is the two ends, so the middle half of the mass is outside.
+  outside <- range(d$x_eval[!d$in_shade])
+  expect_equal(diff(pbeta(outside, 0.5, 0.5)), 0.5, tolerance = 0.02)
+})
+
+test_that("a flat density is one region, and one level is allowed", {
+  d <- ggplot_build(
+    ggplot() + geom_pdf(fun = dunif, xlim = c(0, 1), shade_hdr = 0.5)
+  )$data[[1]]
+  expect_true(all(d$in_shade))
+  expect_error(geom_pdf(fun = dnorm, shade_hdr = c(0.5, 0.9)), "single number")
 })

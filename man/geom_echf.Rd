@@ -170,9 +170,10 @@ confidence band (defaulting to 95\%) is drawn using a monotone transformation
 of the DKW inequality.
 }
 \details{
-The final observation, where \eqn{\hat{F}_n(x) = 1} and
-\eqn{\hat{H}_n(x) = \infty}, is dropped so the step function extends to the
-right panel edge at the last finite value.
+At the largest observation \eqn{\hat{F}_n(x) = 1} and
+\eqn{\hat{H}_n(x) = \infty}, so the curve jumps off the top of the panel and
+ends there. The band goes on to the right panel edge: its lower limit is
+finite, and it holds beyond the largest observation too.
 
 The simultaneous confidence band transforms the DKW bounds on the CDF to the
 cumulative hazard scale. The half-width on the CDF scale is
@@ -195,9 +196,9 @@ Upper limits are never flattened at the cap, which would understate them.
 These are calculated by the \code{stat} part of the layer and can be accessed
 with \code{\link[ggplot2:aes_eval]{ggplot2::after_stat()}}.
 \describe{
-\item{\code{after_stat(x)}}{Distinct observed sample values except the final
-value when the empirical cumulative hazard would be infinite.}
-\item{\code{after_stat(y)}}{Empirical cumulative hazard values.}
+\item{\code{after_stat(x)}}{Distinct observed sample values.}
+\item{\code{after_stat(y)}}{Empirical cumulative hazard values, infinite at the
+largest observation.}
 \item{\code{after_stat(ymin)} and \code{after_stat(ymax)}}{Lower and upper confidence
 band limits when \code{conf_int = TRUE}.}
 }

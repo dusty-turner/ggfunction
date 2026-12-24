@@ -56,21 +56,9 @@ run_context <- function() {
   )
 }
 
-pmf_to_cdf <- function(x_support, mass) {
-  force(x_support)
-  force(mass)
-  function(x) {
-    vapply(x, function(xi) sum(mass[x_support <= xi]), numeric(1))
-  }
-}
-
-pmf_to_qf <- function(x_support, mass) {
-  force(x_support)
-  force(mass)
-  cdf <- cumsum(mass)
-  function(p) {
-    vapply(p, function(pi) x_support[which(cdf >= pi)[1L]], numeric(1))
-  }
+# The discrete conversions happen inside the layers, so read them off a plot.
+layer_values <- function(layer) {
+  ggplot2::layer_data(ggplot2::ggplot() + layer)
 }
 
 x_norm <- seq(-4, 4, length.out = 401)
@@ -105,9 +93,16 @@ cdf_from_pdf_beta <- ggfunction:::as_cdf_1d(
 )
 
 x_binom <- 0:20
-m_binom <- stats::dbinom(x_binom, size = 20, prob = 0.35)
-cdf_binom <- pmf_to_cdf(x_binom, m_binom)
-qf_binom <- pmf_to_qf(x_binom, m_binom)
+args_binom <- list(size = 20, prob = 0.35)
+drawn_cdf <- layer_values(ggfunction::geom_cdf_discrete(
+  pmf_fun = stats::dbinom, args = args_binom, support = x_binom
+))
+cdf_binom <- stats::setNames(drawn_cdf$y, drawn_cdf$x)[as.character(x_binom)]
+drawn_qf <- layer_values(ggfunction::geom_qf_discrete(
+  pmf_fun = stats::dbinom, args = args_binom, support = x_binom
+))
+# Each drawn step has its value at the right end of its interval of p.
+qf_binom <- drawn_qf$y[findInterval(p_grid, drawn_qf$x, left.open = TRUE) + 1L]
 
 results <- rbind(
   error_row("pdf->cdf", "normal", cdf_from_pdf_norm(x_norm), stats::pnorm(x_norm),
@@ -128,10 +123,10 @@ results <- rbind(
   error_row("pdf->cdf", "beta(2,5)", cdf_from_pdf_beta(x_beta),
             stats::pbeta(x_beta, 2, 5),
             "401 x values on [0.001, 0.999]", "finite support"),
-  error_row("pmf->cdf", "binomial(20,0.35)", cdf_binom(x_binom),
+  error_row("pmf->cdf", "binomial(20,0.35)", unname(cdf_binom),
             stats::pbinom(x_binom, size = 20, prob = 0.35),
             "support 0:20"),
-  error_row("pmf->qf", "binomial(20,0.35)", qf_binom(p_grid),
+  error_row("pmf->qf", "binomial(20,0.35)", qf_binom,
             stats::qbinom(p_grid, size = 20, prob = 0.35),
             "199 probabilities on [0.01, 0.99]")
 )

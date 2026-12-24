@@ -113,7 +113,7 @@ The package is organized around four families of geoms:
 | | `geom_spplot()` | | Stabilized probability (SP) plot with DKW confidence ribbon |
 | | `geom_epmf()` | | Empirical PMF (lollipop) |
 | | `geom_echf()` | | Empirical cumulative hazard with DKW confidence band |
-| **Censored Data** | `geom_ecdf_km()` | | Kaplan-Meier survival curve with Greenwood EP band |
+| **Censored Data** | `geom_ecdf_km()` | | Kaplan-Meier survival curve with simultaneous equal-precision band |
 | | `geom_echf_na()` | | Nelson-Aalen cumulative hazard with pointwise intervals |
 
 
@@ -863,7 +863,7 @@ df_cens <- data.frame(
 
 ### Kaplan-Meier survival curve: `geom_ecdf_km()`
 
-`geom_ecdf_km()` computes the Kaplan-Meier product-limit estimator from right-censored data and renders it as a decreasing step function. The `status` aesthetic indicates whether each observation is an event (1) or censored (0). A simultaneous equal-precision Greenwood confidence band and censoring marks are drawn by default.
+`geom_ecdf_km()` computes the Kaplan-Meier product-limit estimator from right-censored data and renders it as a decreasing step function. The `status` aesthetic indicates whether each observation is an event (1) or censored (0). A simultaneous equal-precision confidence band and censoring marks are drawn by default. The band covers the range set by `ep_range`, by default from about the first 5% to the last 5% of the events, because no band holds its level at the very ends of the curve.
 
 ```{r km}
 ggplot(df_cens, aes(x = time, status = status)) +
@@ -871,7 +871,7 @@ ggplot(df_cens, aes(x = time, status = status)) +
 ```
 
 
-**Goodness-of-fit overlay.** Overlaying the theoretical survival curve on the Kaplan-Meier estimate provides a visual check: if the curve lies within the Greenwood EP confidence band, the data are consistent with the model. Here we overlay the true $\text{Exp}(0.5)$ survival function.
+**Goodness-of-fit overlay.** Overlaying the theoretical survival curve on the Kaplan-Meier estimate provides a visual check: if the curve lies within the confidence band wherever the band is drawn, the data are consistent with the model. Here we overlay the true $\text{Exp}(0.5)$ survival function.
 
 ```{r km-gof}
 ggplot(df_cens, aes(x = time, status = status)) +

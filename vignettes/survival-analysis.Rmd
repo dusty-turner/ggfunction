@@ -177,9 +177,8 @@ hazard function by transforming the empirical CDF:
 
 $$\hat{H}_n(x) = -\log(1 - \hat{F}_n(x)).$$
 
-The final observation, where $\hat{F}_n(x) = 1$ and $\hat{H}_n = \infty$, is
-automatically dropped, and the step function extends to the right panel edge at
-the last finite value.
+At the largest observation $\hat{F}_n(x) = 1$ and $\hat{H}_n = \infty$, so the
+curve jumps off the top of the panel and ends there.
 
 A simultaneous confidence band is derived by applying the monotone
 transformation $H = -\log(1 - F)$ to the DKW bounds on the CDF. Since the DKW
@@ -267,8 +266,8 @@ risk just before $t_j$.
 
 `geom_ecdf_km()` requires two aesthetics: `x` (the observed time) and `status`
 (1 = event, 0 = censored). It draws the KM curve as a decreasing step function,
-a simultaneous equal-precision Greenwood confidence band, and "+" marks at
-censoring times.
+a simultaneous equal-precision confidence band, and "+" marks at censoring
+times.
 
 ```{r km-basic}
 set.seed(42)
@@ -286,6 +285,15 @@ ggplot(df_cens, aes(x = time, status = status)) +
        title = "Kaplan-Meier survival curve") +
   theme_minimal()
 ```
+
+The band is narrower than the curve is long, on purpose. It covers the part of
+the curve set by `ep_range`, by default from about the first 5% to the last 5%
+of the events, and it claims nothing about the rest. At the two ends the
+variance estimate rests on a handful of events, or on the last few subjects
+still at risk, and a band that extended there would not hold its 95% level.
+Within its range the band is *simultaneous*: it contains the whole true curve
+in about 95% of samples. See `vignette("coverage-simulation")` for the evidence
+and `?geom_ecdf_km` for the formula.
 
 **Overlaying a theoretical survival curve.** As with the empirical CHF, you can
 overlay `geom_survival()` to assess goodness of fit.

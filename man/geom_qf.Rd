@@ -17,7 +17,7 @@ geom_qf(
   ...,
   na.rm = FALSE,
   show.legend = NA,
-  inherit.aes = TRUE,
+  inherit.aes = FALSE,
   fun = NULL,
   cdf_fun = NULL,
   pdf_fun = NULL,
@@ -117,7 +117,7 @@ for Weibull or exponential hazards).}
 \item{xlim}{A numeric vector of length 2 giving the probability range over
 which to draw the quantile function, with
 \verb{0 <= xlim[1] < xlim[2] <= 1}. Defaults to \code{NULL}, which draws over
-(0, 1). Note this differs from \code{\link[=geom_qf_discrete]{geom_qf_discrete()}}, where \code{xlim} limits
+all of \verb{[0, 1]}. Note this differs from \code{\link[=geom_qf_discrete]{geom_qf_discrete()}}, where \code{xlim} limits
 the displayed support values.}
 
 \item{support}{A numeric vector of length 2 giving the computational support
@@ -125,10 +125,10 @@ of the distribution. Defaults to \code{c(-Inf, Inf)}. It is used when a
 quantile function is derived by integrating a PDF or inverting a CDF.}
 
 \item{n}{Number of probability points at which to evaluate \code{fun}. Defaults to 101.
-Points are placed at \href{https://en.wikipedia.org/wiki/Chebyshev_nodes}{Chebyshev nodes}
-of the first kind on $(0, 1)$, which cluster
-near 0 and 1 where quantile functions are typically most curved, and never include
-the exact endpoints (avoiding \eqn{\pm\infty} for unbounded distributions).}
+These are 0, 1 and the \href{https://en.wikipedia.org/wiki/Chebyshev_nodes}{Chebyshev nodes}
+of the first kind between them, which cluster
+near 0 and 1 where quantile functions are typically most curved. Where the
+quantile at 0 or 1 is infinite, the curve runs off the panel.}
 
 \item{args}{A named list of additional arguments to pass to \code{fun}, \code{cdf_fun},
 \code{pdf_fun}, or \code{survival_fun}.}

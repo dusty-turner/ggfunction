@@ -4,7 +4,7 @@
 #' as a line (like [ggplot2::geom_function()]) with an optional shaded region between two x-values.
 #'
 #' @inheritParams ggplot2::geom_function
-#' @importFrom ggplot2 ggproto Stat GeomArea GeomPath
+#' @importFrom ggplot2 ggproto Stat Geom GeomArea GeomLine GeomPath GeomSegment
 #' @param fun A function to compute. The function must accept a numeric vector as its first argument.
 #' @param n Number of points at which to evaluate `fun`. Defaults to 101.
 #' @param args A named list of additional arguments to pass to `fun`.
@@ -13,7 +13,9 @@
 #'   the evaluation grid is evenly spaced in panel (transformed) space and the
 #'   function is evaluated at the corresponding data-space values. (This
 #'   deliberately differs from [ggplot2::stat_function()], which interprets
-#'   `xlim` in transformed scale space.)
+#'   `xlim` in transformed scale space.) The function is not evaluated, and the
+#'   curve not drawn, outside of `xlim`. Without it the curve fills the panel;
+#'   use `+ xlim()` to choose the range of the axis.
 #' @param fill Fill color for the shaded area (only used when `shade_from`/`shade_to` are
 #'   specified). Defaults to `"grey20"`; supply a value to override a fill mapping.
 #' @param color Line color for the curve. Defaults to `"black"`; supply a
@@ -220,10 +222,24 @@ GeomFunction1d <- ggproto("GeomFunction1d", GeomPath,
 
   draw_panel = function(self, data, panel_params, coord, arrow = NULL,
                         lineend = "butt", linejoin = "round", linemitre = 10,
-                        na.rm = FALSE, shade_from = NULL, shade_to = NULL) {
+                        na.rm = FALSE, shade_from = NULL, shade_to = NULL,
+                        fun = NULL, xlim = NULL, n = 101, args = NULL) {
 
     has_shading <- !is.null(shade_from) || !is.null(shade_to)
     grobs <- list()
+
+    if (is.null(xlim)) {
+      data <- extend_curve(
+        data, panel_params, coord,
+        function(x) rlang::inject(fun(x, !!!args)),
+        value_col = "y_raw", n = n, at = c(shade_from, shade_to)
+      )
+      if (has_shading) {
+        data$in_shade <- cdf_mark_in_shade(
+          data$x_eval, shade_from %||% NA_real_, shade_to %||% NA_real_
+        )
+      }
+    }
 
     if (has_shading && any(data$in_shade, na.rm = TRUE)) {
       baseline_panel <- if ("baseline_panel" %in% names(data)) {
@@ -231,7 +247,7 @@ GeomFunction1d <- ggproto("GeomFunction1d", GeomPath,
       } else {
         NA_real_
       }
-      base_y <- baseline_draw_value(baseline_panel, panel_params)
+      base_y <- baseline_draw_value(baseline_panel, panel_params, coord)
 
       for (g in split(data, data$group)) {
         seg <- g[which(g$in_shade), , drop = FALSE]

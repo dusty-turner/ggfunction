@@ -504,6 +504,16 @@ For HDR displays, the analogous pattern is to compute over `hdr_xlim` and
 the same principle in one or two dimensions: probability content belongs to the
 computation domain, while readability belongs to the display domain.
 
+Where a curve stops also tells the reader something, so all one-dimensional
+probability layers follow one rule: a curve or band runs to the edge of the
+panel unless what it shows ends before that. Quantile functions end at
+probabilities 0 and 1. A density or hazard that jumps at the end of its support
+ends there. A Nelson--Aalen curve ends at the last follow-up time, and so does a
+Kaplan--Meier curve that has not reached zero by then. An empirical cumulative
+hazard ends at the largest observation, from which on it is infinite. The only
+other reason for a curve to stop inside the panel is an `xlim` that covers a part
+of the axis.
+
 ```{r prob-shading, fig.width=7, fig.height=3, out.width="95%", fig.cap="Three probability-shading requests for the standard normal distribution: a lower-tail probability, a central interval, and two tails outside a central interval."}
 base_pdf <- function(...) {
   ggplot() +
@@ -521,19 +531,21 @@ p_lower + p_central + p_outside
 
 Highest density regions (HDRs) are threshold-based regions of largest density
 containing a requested probability. In one dimension, \pkg{ggfunction} computes
-an approximate threshold on a grid over `hdr_xlim`, using `xlim` only as the
-fallback HDR computation interval when `hdr_xlim` is omitted. In two dimensions,
+the density threshold numerically over `hdr_xlim`, using `xlim` only as the
+fallback HDR computation interval when `hdr_xlim` is omitted, and then locates
+the end points of the region by bisection. The region therefore does not depend
+on the display grid. In two dimensions,
 `geom_pdf_2d()` adapts the package's vector-argument density interface to
 \CRANpkg{ggdensity}'s `geom_hdr_fun()` and `geom_hdr_lines_fun()` interfaces.
 \CRANpkg{ggdensity} uses its own `xlim`/`ylim` arguments as the functional HDR
 domain; \pkg{ggfunction} exposes `hdr_xlim` and `hdr_ylim` so users can choose a
 larger HDR computation domain while keeping the displayed `xlim`/`ylim` narrow.
-These HDRs are gridded approximations whose accuracy depends on the
+The bivariate HDRs are gridded approximations whose accuracy depends on the
 computational domain and grid resolution. For a narrower view after computing
 on a wider domain, users should compute over the larger `hdr_xlim`/`hdr_ylim`
 and use `coord_cartesian()` for display.
 
-```{r hdr-examples, fig.width=7, fig.height=3, out.width="95%", fig.cap="Approximate highest density regions. Left: a disconnected 80% grid-based HDR for a bimodal univariate density. Right: bivariate normal HDRs delegated to ggdensity."}
+```{r hdr-examples, fig.width=7, fig.height=3, out.width="95%", fig.cap="Highest density regions. Left: a disconnected 80% HDR for a bimodal univariate density. Right: gridded bivariate normal HDRs delegated to ggdensity."}
 bimodal <- function(x) {
   0.6 * dnorm(x, mean = -2, sd = 0.6) +
     0.4 * dnorm(x, mean = 2, sd = 1.2)
@@ -632,8 +644,9 @@ regions when $p\pm\varepsilon$ reaches 0 or 1, which is a property of the DKW
 bound rather than a plotting artifact.
 
 The band drawn in Figure \@ref(fig:ecdf-workflow) is the direct finite-sample
-DKW/Massart band. The package vignette `coverage-simulation` gives additional
-simulation checks across distributions, sample sizes, and replicate counts.
+DKW/Massart band. The package vignette `coverage-simulation` reports the
+simulated coverage of every band and interval in the package, measured on the
+output of the package's own stats.
 
 ```{r ecdf-workflow, fig.width=6, fig.height=3, fig.cap="Grouped ECDFs with DKW/Massart confidence bands. Each group receives a separate band computed from its own sample size."}
 set.seed(3101)
@@ -720,8 +733,9 @@ For right-censored data, `geom_ecdf_km()` computes the Kaplan--Meier
 product-limit estimator [@kaplan1958nonparametric] from observed times and an
 event indicator. It uses risk sets and displays censoring marks by default. Its
 confidence band uses Greenwood's variance estimator [@greenwood1926natural] and
-the equal-precision construction of Nair [-@nair1984confidence], which is
-simultaneous and asymptotic. The companion `geom_echf_na()` layer computes
+the equal-precision construction of Nair [-@nair1984confidence] on the
+arcsine-square-root scale [@borgan1990note], which is simultaneous and
+asymptotic. The companion `geom_echf_na()` layer computes
 the Nelson--Aalen cumulative hazard estimator [@nelson1972theory;
 @aalen1978nonparametric] and uses the implemented pointwise normal confidence
 intervals. Figure \@ref(fig:survival-workflow) shows the two estimators side
@@ -744,21 +758,29 @@ The package computes both from the same internal risk-set table. This shared
 tabulation keeps event counts, censoring counts, risk sets, and variance
 estimates consistent between the two censored-data layers.
 
-The confidence displays intentionally differ. The Kaplan--Meier band uses
-Greenwood's variance estimate and an equal-precision critical value following
-Nair's construction. The displayed limits are additive on the survival scale,
-\(\hat S(t) \pm c_{\mathrm{EP}}\mathrm{se}\{\hat S(t)\}\), and are clipped to
-\([0,1]\). The critical value is computed from Greenwood-scale endpoints at the
-first and last valid event times, so the band is a simultaneous large-sample
-band over the displayed event-time range, not an exact finite-sample band.
-These default endpoints make the display a data-adaptive plug-in version of
-Nair's procedure; a prespecified equal-precision domain can be supplied
-through `ep_range = c(a_L, a_U)`, from which the critical value is then
-computed. Event times where Greenwood's variance is undefined---notably a
-terminal event at which all remaining subjects fail---are excluded from the
-band rather than assigned a degenerate zero-width interval, and the last
-defined interval extends flat to the end of observed follow-up as a geometric
-anchor rather than a new interval. The point estimates likewise extend
+The confidence displays intentionally differ. The Kaplan--Meier band is
+simultaneous. With Greenwood's sum
+\(G(t) = \sum_{t_j \le t} d_j/\{n_j(n_j-d_j)\}\), its limits are
+\[
+  \sin^2\left\{\sin^{-1}\sqrt{\hat S(t)} \pm
+  \frac{c_{\mathrm{EP}}}{2}
+  \sqrt{\frac{\hat S(t)\,G(t)}{1-\hat S(t)}}\right\},
+\]
+with the angle restricted to \([0, \pi/2]\), so they never leave \([0,1]\). The
+band runs from the first to the last event time at which
+\(a(t) = nG(t)/\{1+nG(t)\}\) lies between two endpoints \(a_L\) and \(a_U\), and
+the critical value \(c_{\mathrm{EP}}\) follows from Nair's construction for those
+endpoints. Without censoring \(a(t)\) is the proportion of the sample that has
+failed by $t$. The endpoints are set in advance through
+`ep_range = c(a_L, a_U)`, by default 0.05 and 0.95, so the band makes no
+statement about the extreme ends of the curve, where the variance estimate rests
+on few events or few subjects at risk. Event times where Greenwood's variance is
+undefined---notably a terminal event at which all remaining subjects fail---are
+never part of the band. It is a large-sample band, not an exact finite-sample
+band. In simulations with 10,000 samples per setting, exponential event times,
+and up to half of the observations censored, a nominal 95% band contained the
+true curve in at least 95% of the samples, up to simulation error, at every
+sample size tested, from 30 to 500. The point estimates extend
 through trailing censoring, and all-censored groups draw $\hat S \equiv 1$
 over their observation window. The
 Nelson--Aalen intervals use the Nelson variance estimate
@@ -773,7 +795,7 @@ differ: the simultaneous Kaplan--Meier band is drawn as a ribbon, while the
 pointwise Nelson--Aalen intervals are drawn as capped error bars at event
 times. The examples use this distinction deliberately.
 
-```{r survival-workflow, fig.width=7, fig.height=4.6, out.width="95%", fig.cap="Censored-data summaries from the same simulated sample. The smooth orange curves show the generating Exp(0.45) survival and cumulative-hazard targets. Left: Kaplan--Meier survival with censor marks and a simultaneous Greenwood/Nair band. Right: Nelson--Aalen cumulative hazard with pointwise normal intervals."}
+```{r survival-workflow, fig.width=7, fig.height=4.6, out.width="95%", fig.cap="Censored-data summaries from the same simulated sample. The smooth orange curves show the generating Exp(0.45) survival and cumulative-hazard targets. Left: Kaplan--Meier survival with censor marks and a simultaneous equal-precision band. Right: Nelson--Aalen cumulative hazard with pointwise normal intervals."}
 set.seed(3103)
 n_surv <- 90
 event_time <- rexp(n_surv, rate = 0.45)
@@ -872,18 +894,23 @@ accuracy depends on smoothness, support, tail behavior, grid resolution, and
 whether the supplied function is numerically stable. The main conversion methods
 are:
 
-- PDF to CDF: `stats::integrate()` over the declared support.
+- PDF to CDF: `stats::integrate()` over the declared support, applied piece by
+  piece. The support is split at points spaced geometrically around the modes
+  of the density, which are located first. A single call can step over a narrow
+  or distant peak and report an integral of zero.
 - CDF to PDF: central finite differences with support-aware endpoint handling,
   implemented directly rather than through an external numerical-differentiation
   dependency.
 - CDF to quantile: bracketing and `stats::uniroot()`.
-- Quantile to CDF: `stats::approxfun()` interpolation on a probability grid.
+- Quantile to CDF: `stats::approxfun()` interpolation on a probability grid,
+  after a check that the quantile function increases.
 - Survival to CDF or cumulative hazard: algebraic transformations.
 - Survival or PDF to hazard: the logarithmic derivative $-\tfrac{d}{dx}\log
   S(x)$, or $f$ divided by an upper-tail integral of $f$; both remain stable
   deep in the tail, where forming $f/(1-F)$ loses all precision once $F$
   rounds to 1.
-- Hazard to cumulative hazard: `stats::integrate()` from the hazard origin,
+- Hazard to cumulative hazard: the same piecewise integration from the hazard
+  origin,
   with exact endpoint values ($H = \infty$, hence $F = 1$ and $S = 0$, at the
   upper support endpoint) rather than attempted divergent integrals.
 - Hazard to PDF: $f(x) = h(x)\exp\{-H(x)\}$ after deriving $H$.
@@ -1038,7 +1065,7 @@ The checks are deliberately lightweight enough for interactive plotting. They
 do not prove that an arbitrary user-supplied function is a valid distribution
 function. In particular, they cannot rescue a discontinuous CDF from finite
 differencing artifacts, identify every singular hazard, or choose a universally
-appropriate HDR grid. The documentation and numerical-conversion vignette
+appropriate HDR domain. The documentation and numerical-conversion vignette
 therefore emphasize native distribution functions and explicit support
 declarations whenever accuracy matters.
 
@@ -1074,17 +1101,17 @@ focus on the region where the visual comparison matters.
 The same design also defines the limits. Functions are layer parameters, not
 aesthetics, so faceting over a data-frame column of function objects is not
 supported in the ordinary grammar-of-graphics sense. Numerical conversions are
-approximations and can fail for difficult distributions. HDRs are grid-based,
-so their thresholds depend on the computational domain and grid resolution.
+approximations and can fail for difficult distributions. HDR thresholds depend
+on the computational domain and, in two dimensions, on the grid resolution.
 Two-dimensional grids can become expensive at high resolution. Censored-data
 confidence displays have the validity described in the implementation:
-Kaplan--Meier uses the implemented simultaneous EP Greenwood/Nair band, while
+Kaplan--Meier uses a simultaneous equal-precision band over `ep_range`, while
 Nelson--Aalen uses implemented pointwise normal intervals.
 
 There are also statistical limits that no plotting interface can remove.
 Probability shading is only as meaningful as the distribution supplied to the
 layer. A diagnostic band for a fully specified null model has a different
-interpretation from the same band drawn after fitting parameters. A gridded HDR
+interpretation from the same band drawn after fitting parameters. An HDR
 computed on too narrow a domain may have the wrong threshold. A survival curve
 with heavy censoring in the tail can have a visually wide confidence display
 because the risk set is small. The package tries to make these situations

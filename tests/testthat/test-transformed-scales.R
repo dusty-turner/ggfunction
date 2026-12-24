@@ -187,3 +187,23 @@ test_that("survival probability axis trains on 0 and 1; CHF trains on zero", {
   )
   expect_lte(rng_chf[1], 0)
 })
+
+test_that("step layers show the ends of their axis even where the data stop short", {
+  d <- data.frame(x = c(1, 2, 3, 4), status = c(1, 1, 0, 0))
+  # No expansion, so the range is what the layer asks for.
+  axis <- function(layer) {
+    plot_y_range(ggplot(d, aes(x = x, status = status)) + layer +
+                   scale_y_continuous(expand = c(0, 0))) |> suppressWarnings()
+  }
+  window <- list(size = 9, prob = 0.5)
+  expect_equal(axis(geom_ecdf(conf_int = FALSE)), c(0, 1))
+  expect_equal(axis(geom_ecdf_km(conf_int = FALSE)), c(0, 1))
+  expect_equal(axis(geom_cdf_discrete(fun = pbinom, args = window, xlim = c(3, 5),
+                                      inherit.aes = FALSE)), c(0, 1))
+  expect_equal(axis(geom_survival_discrete(cdf_fun = pbinom, args = window, xlim = c(3, 5),
+                                           inherit.aes = FALSE)), c(0, 1))
+  # Cumulative hazards and masses start at zero and have no fixed top.
+  expect_equal(axis(geom_echf(conf_int = FALSE)), c(0, -log(1 / 4)))
+  expect_equal(axis(geom_echf_na(conf_int = FALSE)), c(0, 1 / 4 + 1 / 3))
+  expect_equal(axis(geom_epmf()), c(0, 1 / 4))
+})

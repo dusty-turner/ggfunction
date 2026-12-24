@@ -3,44 +3,44 @@ Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
 The top-level auxiliary file: RJwrapper.aux
 The style file: abbrvnat.bst
 Database file #1: RJreferences.bib
-You've used 27 entries,
+You've used 28 entries,
             2773 wiz_defined-function locations,
-            780 strings with 9236 characters,
-and the built_in function-call counts, 10810 in all, are:
-= -- 1022
-> -- 530
-< -- 19
-+ -- 186
-- -- 159
-* -- 864
-:= -- 1724
-add.period$ -- 110
-call.type$ -- 27
-change.case$ -- 121
-chr.to.int$ -- 27
-cite$ -- 54
-duplicate$ -- 513
-empty$ -- 882
-format.name$ -- 194
-if$ -- 2207
+            786 strings with 9419 characters,
+and the built_in function-call counts, 11248 in all, are:
+= -- 1064
+> -- 551
+< -- 20
++ -- 193
+- -- 165
+* -- 899
+:= -- 1790
+add.period$ -- 113
+call.type$ -- 28
+change.case$ -- 126
+chr.to.int$ -- 28
+cite$ -- 56
+duplicate$ -- 533
+empty$ -- 920
+format.name$ -- 203
+if$ -- 2299
 int.to.chr$ -- 1
 int.to.str$ -- 1
-missing$ -- 18
-newline$ -- 171
-num.names$ -- 108
-pop$ -- 210
+missing$ -- 19
+newline$ -- 176
+num.names$ -- 112
+pop$ -- 218
 preamble$ -- 1
-purify$ -- 107
+purify$ -- 111
 quote$ -- 0
-skip$ -- 380
+skip$ -- 396
 stack$ -- 0
-substring$ -- 342
-swap$ -- 40
+substring$ -- 363
+swap$ -- 41
 text.length$ -- 1
 text.prefix$ -- 0
 top$ -- 0
-type$ -- 282
+type$ -- 293
 warning$ -- 0
-while$ -- 105
+while$ -- 110
 width$ -- 0
-write$ -- 404
+write$ -- 417

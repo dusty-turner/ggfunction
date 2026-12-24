@@ -1,5 +1,111 @@
 # ggfunction (development version)
 
+## Statistical corrections
+
+These changes alter plots. Each was found by checking what the package draws
+against a relation that must hold; the checks are now part of the test suite
+(see `inst/verification/README.md`).
+
+* **Kaplan-Meier bands now reach their confidence level.** The default 95% band
+  of `geom_ecdf_km()` contained the true survival curve in only about 83% of
+  simulated samples. It now does so in at least 95% from 30 observations on,
+  with and without censoring. The limits are computed on the
+  arcsine-square-root scale (Borgan and Liestøl, 1990), and
+  `ep_range = c(0.05, 0.95)` is the new default. As a consequence the band is
+  wider, and it no longer spans every event time: it runs from about the first
+  5% to the last 5% of the events and ends at an event, not at the end of
+  follow-up. `ep_range = NULL` still spans every event time with a finite
+  variance.
+* **Densities are integrated reliably.** Routes that start from a density or a
+  hazard (`pdf_fun`, `hf_fun`, and probability shading in `geom_pdf()`) could
+  miss a narrow or distant peak and silently return 0. For example,
+  `geom_pdf(fun = dnorm, args = list(mean = 100, sd = 1), xlim = c(96, 104),
+  p = 0.975)` shaded the whole curve, and other parameter values gave an error.
+  The support is now split around the modes of the function before it is
+  integrated.
+* **Transformed axes.** The bands of `geom_ecdf()` and `geom_echf()` and all of
+  `geom_eqf()` ignored a transformed y scale, and `geom_eqf()` also applied a
+  transformed x scale to the data. Empirical and survival layers were wrong on
+  a reversed x scale, where they accumulated from the wrong end. All of them now
+  show the same statistics on every scale. `geom_eqf()` accepts
+  `aes(sample = )`, which no scale touches.
+* **Discrete shading at attainable probabilities.** Sums of masses round, so a
+  probability that some atoms attain exactly (such as 0.8 from 0.1 + 0.7) could
+  shade one atom too many. The same applied to discrete HDRs.
+* **Discrete layers with `xlim` but no `support`** started their first step at 0
+  (or at 1 for survival) even when the window began inside the distribution, and
+  shaded from the wrong place. The CDF just below the window is now evaluated.
+* **Highest density regions** of `geom_pdf()` have exact end points and hold
+  their coverage to about 1e-5. They were cut at points of the display grid.
+* The `geom_eqf()` band was wrong between two of its jumps, where
+  `p` passes the DKW half-width.
+* `level` is validated wherever a band or interval is requested. The critical
+  value of the Kaplan-Meier band no longer fails at levels of 0.5 or less.
+* A quantile function that decreases, such as an upper-tail quantile function,
+  is now rejected instead of being inverted to a wrong CDF.
+* A function that returns a single number, such as the constant hazard
+  `function(x) 1`, gave no curve where it had to be integrated, as in
+  `geom_chf(hf_fun = )`. It is now evaluated point by point.
+* Layers work without attaching the package. Several of them, such as
+  `ggfunction::geom_ecdf()` and `ggfunction::geom_cdf_discrete()`, failed with
+  "object 'Geom' not found" unless ggplot2 was attached.
+
+## Curves and bands run to the edge of the panel
+
+Some curves used to stop short of the panel edge and others did not, for no
+reason that the reader could see. There is now one rule for all one-dimensional
+layers: **a curve or band is drawn to the edge of the panel, unless what it shows
+ends before that.** It ends before that in three cases.
+
+* The quantity is not defined further out. Quantile functions and PP and SP plots
+  end at probabilities 0 and 1. A density or hazard that jumps at the end of its
+  support ends there.
+* The data say nothing further out. Kaplan-Meier and Nelson-Aalen curves end at
+  the last follow-up time, and `geom_echf()` at the largest observation.
+* `xlim` covers only a part of the axis.
+
+What this changes:
+
+* `geom_pdf()`, `geom_survival()`, `geom_hf()`, `geom_chf()`, and
+  `geom_function_1d_1d()` fill the panel when `xlim` is not given, as
+  `geom_cdf()` did. All but the last also do so when `xlim` is the whole axis.
+  `geom_function_1d_1d()` still stops exactly at its `xlim`, because that is the
+  only way to say where a function is defined.
+* A CDF, survival function or cumulative hazard that has reached its limit keeps
+  it to the edge of the panel, so a survival function shown from time 0 on is 1
+  to the left of it. A formula for a hazard shown from time 0 on is not used
+  before time 0.
+* `geom_echf()` ends at the largest observation, where the estimate becomes
+  infinite. It was continued at its last finite value.
+* `geom_ecdf_km()` stays at 0 to the panel edge when the last observation is an
+  event. Without censoring it is now exactly the complement of `geom_ecdf()`.
+* The band of `geom_qqplot()` runs to the panel edge, or to the end of the
+  support. It used to stop a little beyond the outermost points, although it
+  holds at every probability.
+* The caps of the intervals of `geom_echf_na()` no longer widen the axis, which
+  made a curve with `xlim = c(0, max(time))` stop just short of the edge.
+* Cumulative hazards and quantile functions that go to infinity run off the
+  panel. `geom_qf()` includes the probabilities 0 and 1.
+* `geom_cdf_discrete()` and `geom_survival_discrete()` with an `xlim` inside the
+  distribution, on a wider axis, were drawn flat past atoms at which they
+  change. They now stop at the next atom.
+
+Mistakes in the same code that are now fixed:
+
+* `support` applies to functions that are given directly. `geom_pdf(fun =
+  function(x) 2 * x, support = c(0, 1))` drew the formula outside of [0, 1] too.
+* Shaded regions were drawn as a polygon that crossed itself under
+  `scale_x_reverse()`, and rested on the wrong side under `coord_flip()`, like
+  the sticks of `geom_pmf()`. `coord_flip()` also cut off `geom_cdf()` and the
+  step layers in the wrong places.
+* `geom_cdf()` without `xlim` ignored a mapping such as
+  `aes(y = after_stat(cdf * 100))`. In the step layers such a mapping moved the
+  curve but not its open circles.
+* A density or hazard derived from a CDF or survival function was half of its
+  value at the end of a support that was not declared.
+* `geom_qf()` no longer inherits the aesthetics of the plot, like the other
+  theoretical layers. It failed next to `geom_eqf()` with `aes(sample = )`.
+
 ## Function contours traced by isobandf
 
 * `geom_function_2d_1d()` now contours a supplied function directly with
@@ -159,12 +265,11 @@ changes are listed below.
   plot-global mappings.
 * The equal-precision KM confidence band no longer draws a false zero-width
   interval at a terminal event where the Greenwood variance is singular.
-  `geom_ecdf_km()` gained `ep_range = c(a_L, a_U)` to prespecify the
-  equal-precision domain; the default remains a data-adaptive plug-in band,
-  now documented as approximate. Invalid domains omit the band with a
-  warning or error directly — never a pointwise-normal fallback.
+  `geom_ecdf_km()` gained `ep_range = c(a_L, a_U)` to set the
+  equal-precision domain. Invalid domains omit the band with a warning or
+  error directly — never a pointwise-normal fallback.
 * All-censored data now draw S(t) = 1 (KM) and H(t) = 0 (Nelson-Aalen)
-  over the observed follow-up instead of nothing; curves and bands extend
+  over the observed follow-up instead of nothing; curves extend
   horizontally through trailing censoring; each grouped curve stops at its
   own maximum follow-up; and censor marks no longer change the trained
   x domain.

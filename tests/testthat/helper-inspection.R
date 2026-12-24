@@ -50,3 +50,25 @@ layer_grobs <- function(p, i = 1, classes = NULL) {
 unit_values <- function(u) {
   as.numeric(u)
 }
+
+# How far the lines of the layer with this stat run, from left to right, as
+# fractions of the panel width (or height with axis = "y").
+drawn_extent <- function(p, stat, axis = "x", classes = c("polyline", "segments", "polygon")) {
+  built <- suppressWarnings(ggplot2::ggplot_build(p))
+  grobs <- suppressWarnings(layer_grobs(p, layers_with_stat(built, stat)[1], classes))
+  parts <- unlist(lapply(grobs, function(g) {
+    lapply(g[intersect(paste0(axis, c("", "0", "1")), names(g))], unit_values)
+  }))
+  range(parts, na.rm = TRUE)
+}
+
+# The line of a layer in panel coordinates, back from the finished picture
+drawn_line <- function(p, i = 1) {
+  params <- ggplot_build(p)$layout$panel_params[[1]]
+  line <- layer_grobs(p, i, "polyline")
+  line <- line[[length(line)]]
+  data.frame(
+    x = params$x.range[1] + unit_values(line$x) * diff(params$x.range),
+    y = params$y.range[1] + unit_values(line$y) * diff(params$y.range)
+  )
+}

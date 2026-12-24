@@ -72,6 +72,15 @@ test_that("StatPPPlot computes theoretical and observed probabilities", {
   expect_equal(result$observed, pnorm(expected_sample))
 })
 
+test_that("sp_transform is (2 / pi) asin(sqrt(p)), clamped to [0, 1]", {
+  # The angles whose squared sines are 0, 1/4, 1/2, 3/4, 1.
+  expect_equal(
+    ggfunction:::sp_transform(c(0, 0.25, 0.5, 0.75, 1)),
+    c(0, 1 / 3, 1 / 2, 2 / 3, 1)
+  )
+  expect_equal(ggfunction:::sp_transform(c(-0.1, 1.1)), c(0, 1))
+})
+
 test_that("StatSPPlot computes stabilized theoretical and observed probabilities", {
   result <- StatSPPlot$compute_group(
     data = data.frame(x = c(1, -1, 0)),

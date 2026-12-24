@@ -1,8 +1,8 @@
 ---
-title: "Simulation Verification of DKW Confidence Band Coverage"
+title: "Simulation Verification of Confidence Band Coverage"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Simulation Verification of DKW Confidence Band Coverage}
+  %\VignetteIndexEntry{Simulation Verification of Confidence Band Coverage}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -18,174 +18,145 @@ library(ggfunction)
 library(ggplot2)
 ```
 
-`geom_ecdf()` and `geom_eqf()` draw simultaneous confidence bands using the
-Dvoretzky--Kiefer--Wolfowitz (DKW) inequality with Massart's (1990) tight
-constant.  The half-width is
+A 95% confidence band should contain the true curve in 95% of samples. This
+vignette checks that for every band and interval that **ggfunction** draws.
+
+The check runs on the package's own output. Each simulated sample goes through
+the same stat that a plot uses, and the limits it returns are compared with the
+true function. The simulation therefore tests the code, not only the formula
+behind it: a wrong constant, a step that is shifted by one observation, or a
+band that extends too far would all show up as missing coverage.
+
+## What is claimed
+
+| Layer | Display | Claim |
+|---|---|---|
+| `geom_ecdf()`, `geom_eqf()`, `geom_echf()` | band | simultaneous, at least `level` for every `n` |
+| `geom_ppplot()`, `geom_spplot()`, `geom_qqplot()` | band | simultaneous, at least `level` for every `n` |
+| `geom_ecdf_km()` | band | simultaneous over `ep_range`, about `level` for large `n` |
+| `geom_echf_na()` | error bars | pointwise, about `level` for large `n` |
+
+*Simultaneous* means that one probability covers the whole curve: the band
+fails if the true function leaves it anywhere. *Pointwise* intervals make a
+statement about one time chosen in advance, and **ggfunction** always draws
+those as error bars, never as a ribbon.
+
+The bands in the first two rows come from the Dvoretzky--Kiefer--Wolfowitz
+(DKW) inequality with Massart's (1990) constant. With
 
 $$
 \varepsilon_n = \sqrt{\frac{\log(2/\alpha)}{2n}}, \qquad \alpha = 1 - \texttt{level},
 $$
 
-giving the band $[\hat{F}_n(x) - \varepsilon_n,\; \hat{F}_n(x) + \varepsilon_n]$
-clipped to $[0, 1]$.  This band is guaranteed to contain the true CDF
-everywhere simultaneously with probability **at least** $1 - \alpha$.
+the empirical CDF stays within $\varepsilon_n$ of the true CDF everywhere with
+probability at least $1 - \alpha$, whatever the distribution. The other bands
+follow by inverting or transforming that statement. The Kaplan--Meier band is
+Nair's equal-precision band on the arcsine-square-root scale; see
+`?geom_ecdf_km`.
 
-This vignette verifies the guarantee by simulation.
+## The check
 
-## What "simultaneous coverage" means
+The simulation code is installed with the package.
 
-A band has **simultaneous** $(1-\alpha)$ coverage if
-
-$$
-P\!\left(\sup_{x} \lvert \hat{F}_n(x) - F(x) \rvert \leq \varepsilon_n\right)
-\;\geq\; 1 - \alpha.
-$$
-
-The supremum equals the Kolmogorov–Smirnov statistic $D_n$, so we need
-$P(D_n \leq \varepsilon_n) \geq 1 - \alpha$.  Because $F$ is continuous, $D_n$
-has a distribution-free null distribution, so coverage does not depend on the
-true distribution.
-
-## Simulation
-
-For each combination of sample size $n$ and nominal level $1 - \alpha$ we:
-
-1. Draw $B = 10{,}000$ independent samples from $N(0, 1)$.
-2. Compute $D_n = \sup_x \lvert \hat{F}_n(x) - F(x) \rvert$ via `ks.test()`.
-3. Compute $\varepsilon_n$ using the same formula as `geom_ecdf()`.
-4. Record the fraction of replications where $D_n \leq \varepsilon_n$.
-
-```{r sim, cache = FALSE}
-set.seed(20240101)
-
-B      <- 10000
-ns     <- c(10, 20, 50, 100, 200, 500, 1000)
-levels <- c(0.90, 0.95, 0.99)
-
-eps_fn <- function(n, level) sqrt(log(2 / (1 - level)) / (2 * n))
-
-results <- do.call(rbind, lapply(ns, function(n) {
-  do.call(rbind, lapply(levels, function(lv) {
-    eps <- eps_fn(n, lv)
-    dn  <- replicate(B, ks.test(rnorm(n), "pnorm", exact = FALSE)$statistic)
-    data.frame(
-      n         = n,
-      level     = lv,
-      nominal   = lv,
-      empirical = mean(dn <= eps)
-    )
-  }))
-}))
+```{r source}
+source(system.file("verification", "coverage.R", package = "ggfunction"))
 ```
 
-## Results table
+Its central function asks whether a step band contains a monotone function
+everywhere, which only needs the two ends of each step.
 
-Each cell shows empirical coverage (should be $\geq$ nominal).
+```{r step-band}
+step_band_covers
+```
 
-```{r table, echo = FALSE}
-wide <- reshape(
-  results[, c("n", "level", "empirical")],
-  idvar     = "n",
-  timevar   = "level",
-  direction = "wide"
+Here it is at work on one sample.
+
+```{r one-sample}
+set.seed(1)
+d <- data.frame(x = rnorm(40))
+band <- StatECDFBand$compute_group(d, scales = list(x = NULL, y = NULL))
+step_band_covers(band, truth = pnorm)
+
+ggplot(d, aes(x = x)) +
+  geom_ecdf() +
+  geom_cdf(fun = pnorm, xlim = c(-4, 4), colour = "red")
+```
+
+`simulate_coverage()` repeats this for every layer. A small run takes a few
+seconds:
+
+```{r small-run}
+set.seed(2)
+small <- simulate_coverage(n = 50, level = 0.95, reps = 200)
+knitr::kable(small[c("band", "setting", "coverage", "se")], digits = 3)
+```
+
+With 200 samples per row the standard error is about 0.015, so only large
+errors are visible. The run below is more precise.
+
+## Results of the full simulation
+
+The following results come from
+`inst/verification/run-coverage.R`, with 10,000 samples in every setting. The
+standard error of each coverage at the 95% level is 0.002. The same script runs
+every month, and whenever the code for the bands changes, and it fails if any
+claim does.
+
+```{r full-table, echo = FALSE}
+full <- read.csv(
+  system.file("verification", "coverage-results.csv", package = "ggfunction")
 )
-colnames(wide) <- c("n", "90%", "95%", "99%")
-wide[, 2:4] <- lapply(wide[, 2:4], function(x) paste0(round(x * 100, 1), "%"))
-knitr::kable(wide, align = "rrrr",
-             caption = paste0("Empirical simultaneous coverage over ", B,
-                              " simulations from N(0,1)."))
+wide <- reshape(
+  full[full$level == 0.95, c("band", "setting", "n", "coverage")],
+  idvar = c("band", "setting"), timevar = "n", direction = "wide"
+)
+names(wide) <- c("Layer", "Setting", paste("n =", unique(full$n)))
+knitr::kable(wide, digits = 3, row.names = FALSE,
+             caption = "Coverage of nominal 95% bands and intervals.")
 ```
 
-Coverage is always **at or above** the nominal level. The bands are slightly
-conservative for small $n$ (where the DKW bound is not yet tight) and
-approach the nominal level as $n$ grows.
+```{r full-plot, echo = FALSE, fig.height = 5.5}
+plotted <- full[!grepl("ep_range|Poisson|tied", full$setting), ]
+plotted$panel <- plotted$band
+several <- plotted$band %in% c("geom_ecdf_km", "geom_echf_na")
+plotted$panel[several] <- paste0(plotted$band, "\n", plotted$setting)[several]
+plotted$panel <- factor(plotted$panel, unique(plotted$panel))
 
-## Coverage plot
-
-```{r plot, echo = FALSE}
-results$label <- paste0(results$level * 100, "% nominal")
-
-ggplot(results, aes(x = n, y = empirical, colour = factor(level),
-                    group = factor(level))) +
+ggplot(plotted, aes(factor(n), coverage, colour = factor(level))) +
   geom_hline(aes(yintercept = level, colour = factor(level)),
              linetype = "dashed", linewidth = 0.4) +
-  geom_line(linewidth = 0.8) +
-  geom_point(size = 2) +
-  scale_x_log10(breaks = ns) +
-  scale_y_continuous(labels = scales::percent_format(accuracy = 0.1),
-                     limits = c(0.88, 1.0)) +
-  scale_colour_manual(
-    values = c("0.9" = "steelblue", "0.95" = "firebrick", "0.99" = "forestgreen"),
-    labels = c("0.9" = "90%", "0.95" = "95%", "0.99" = "99%"),
-    name   = "Nominal level"
-  ) +
-  labs(
-    title    = "Empirical vs. nominal simultaneous coverage",
-    subtitle = paste0("Dashed lines = nominal; points = empirical (B = ", B, " sims)"),
-    x        = "Sample size n  (log scale)",
-    y        = "Empirical coverage"
-  ) +
-  theme_minimal()
+  geom_point(size = 1.8) +
+  facet_wrap(~ panel) +
+  labs(x = "Sample size", y = "Coverage", colour = "Nominal level",
+       caption = "Dashed lines mark the nominal levels.") +
+  theme_minimal(base_size = 10)
 ```
 
-Empirical coverage (solid lines) lies above each dashed nominal line across
-all $n$.  As $n$ increases the bands tighten toward the nominal level,
-confirming that the DKW construction is asymptotically exact.
+**Complete data.** Every DKW band is at or above its level at every sample
+size, as the inequality guarantees. For continuous data the coverage is close
+to nominal, so little is lost. Two settings are conservative for known reasons.
+With ties (Poisson data) the empirical CDF has fewer places at which to stray.
+PP, SP and QQ plots compare each point with a band around its plotting
+position, in the middle of its jump, which is half a jump more favorable than
+the inequality allows for.
 
-## Distribution-free check
+**Kaplan--Meier.** The equal-precision band is only asymptotic, but from 30
+observations on its coverage is at or above the 80%, 90% and 95% levels, and at
+most 0.3 percentage points below the 99% level, with and without censoring.
+Three choices are responsible. The limits are computed on the
+arcsine-square-root scale, where the estimate is closer to normal. The range of
+the band is fixed in advance by `ep_range = c(0.05, 0.95)` rather than taken from
+the data. And the band ends at the last event in that range, not at the next one
+after it. At lower levels and with tied event times the band is conservative.
 
-Because $D_n$ under a continuous $F$ is distribution-free, the same coverage
-holds for any continuous distribution.  A quick cross-check with Uniform and
-Exponential confirms this:
+**Nelson--Aalen.** The intervals are plain normal intervals,
+$\hat H(t) \pm z\,\widehat{\mathrm{se}}$, and fall a little short of their level
+in small samples, because the estimate is skewed when few events have occurred.
 
-```{r dist-free, cache = FALSE}
-set.seed(20240102)
+## Reproducing the full run
 
-n   <- 100
-lv  <- 0.95
-eps <- eps_fn(n, lv)
-B2  <- 10000
+From the root of the package sources, with the package installed:
 
-dists <- list(
-  Normal      = function() rnorm(n),
-  Uniform     = function() runif(n),
-  Exponential = function() rexp(n),
-  Beta        = function() rbeta(n, 2, 5)
-)
-
-dist_results <- do.call(rbind, lapply(names(dists), function(nm) {
-  rfun   <- dists[[nm]]
-  # Use the corresponding theoretical CDF
-  pfun   <- switch(nm,
-    Normal      = function(x) pnorm(x),
-    Uniform     = function(x) punif(x),
-    Exponential = function(x) pexp(x),
-    Beta        = function(x) pbeta(x, 2, 5)
-  )
-  dn <- replicate(B2, {
-    x  <- sort(rfun())
-    fn <- seq_along(x) / n
-    # Kolmogorov-Smirnov statistic: max over pre- and post-jump
-    max(c(abs(fn - pfun(x)), abs((seq_along(x) - 1) / n - pfun(x))))
-  })
-  data.frame(distribution = nm, empirical = mean(dn <= eps))
-}))
-
-dist_results$nominal <- paste0(lv * 100, "%")
-dist_results$empirical_pct <- paste0(round(dist_results$empirical * 100, 1), "%")
-knitr::kable(dist_results[, c("distribution", "nominal", "empirical_pct")],
-             col.names = c("Distribution", "Nominal", "Empirical"),
-             align = "lcc",
-             caption = paste0("Coverage at n = ", n, ", level = ", lv,
-                              " across distributions (B = ", B2, " sims)."))
+```sh
+Rscript inst/verification/run-coverage.R 10000 coverage-results.csv
 ```
-
-Coverage is at or above 95% for all distributions, confirming the
-distribution-free guarantee.
-
-## Conclusion
-
-The simulations confirm that `geom_ecdf()` and `geom_eqf()` produce valid
-simultaneous confidence bands: empirical coverage is always at or above the
-nominal level, and the bands converge toward the nominal level as $n$ grows.
-The DKW construction is sound for all tested sample sizes and distributions.

@@ -181,7 +181,7 @@ p_outside <- base_pdf(p_lower = 0.025, p_upper = 0.975, shade_outside = TRUE) +
 p_lower + p_central + p_outside
 
 
-## ----hdr-examples, fig.width=7, fig.height=3, out.width="95%", fig.cap="Approximate highest density regions. Left: a disconnected 80% grid-based HDR for a bimodal univariate density. Right: bivariate normal HDRs delegated to ggdensity."----
+## ----hdr-examples, fig.width=7, fig.height=3, out.width="95%", fig.cap="Highest density regions. Left: a disconnected 80% HDR for a bimodal univariate density. Right: gridded bivariate normal HDRs delegated to ggdensity."----
 bimodal <- function(x) {
   0.6 * dnorm(x, mean = -2, sd = 0.6) +
     0.4 * dnorm(x, mean = 2, sd = 1.2)
@@ -293,7 +293,7 @@ sp_plot <- ggplot(diag_data, aes(sample = x)) +
 qq_plot + sp_plot
 
 
-## ----survival-workflow, fig.width=7, fig.height=4.6, out.width="95%", fig.cap="Censored-data summaries from the same simulated sample. The smooth orange curves show the generating Exp(0.45) survival and cumulative-hazard targets. Left: Kaplan--Meier survival with censor marks and a simultaneous Greenwood/Nair band. Right: Nelson--Aalen cumulative hazard with pointwise normal intervals."----
+## ----survival-workflow, fig.width=7, fig.height=4.6, out.width="95%", fig.cap="Censored-data summaries from the same simulated sample. The smooth orange curves show the generating Exp(0.45) survival and cumulative-hazard targets. Left: Kaplan--Meier survival with censor marks and a simultaneous equal-precision band. Right: Nelson--Aalen cumulative hazard with pointwise normal intervals."----
 set.seed(3103)
 n_surv <- 90
 event_time <- rexp(n_surv, rate = 0.45)

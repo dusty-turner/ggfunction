@@ -38,6 +38,52 @@ scale_inverse <- function(scale, x) {
   scale$get_transformation()$inverse(x)
 }
 
+#' The observations of a layer whose x axis does not show them.
+#'
+#' EQF, PP, SP and QQ plots put probabilities or theoretical quantiles on the
+#' x axis, so a transformation of that axis says nothing about the data.
+#' `sample` arrives untouched. An `x` mapping has already been transformed by
+#' ggplot2 and is transformed back.
+#' @noRd
+raw_sample <- function(data, scales) {
+  data$sample %||% scale_inverse(scales$x, data$x)
+}
+
+#' Does a position scale run against the data? 1 when panel positions increase
+#' with the data (identity, log), -1 when they decrease (reverse).
+#'
+#' ggplot2 transforms positions before a stat sees them, so under
+#' `scale_x_reverse()` an empirical stat receives negated observations. A
+#' statistic that depends on order, such as an ECDF or a risk set, would then
+#' be computed from the wrong end. The empirical stats multiply positions by
+#' this sign, compute, and multiply back.
+#' @noRd
+scale_orientation <- function(scale, x) {
+  if (!scale_is_transformable(scale)) return(1)
+  x <- x[is.finite(x)]
+  if (!length(x)) return(1)
+  ends <- range(x)
+  if (ends[1] == ends[2]) ends[2] <- ends[1] + 1e-3 * max(1, abs(ends[1]))
+  raw <- suppressWarnings(scale_inverse(scale, ends))
+  if (all(is.finite(raw)) && raw[2] < raw[1]) -1 else 1
+}
+
+#' Transform band limits to panel space, keeping open limits open.
+#'
+#' An infinite limit says that the band has no bound on that side, so it is
+#' drawn to the panel edge. Most transformations are not defined there:
+#' `log10(-Inf)` is `NaN`, which would drop that part of the band.
+#' @noRd
+scale_forward_limit <- function(scale, limit) {
+  open <- is.infinite(limit)
+  out <- limit
+  out[!open] <- scale_forward(scale, limit[!open])
+  if (any(open)) {
+    out[open] <- scale_orientation(scale, out[!open]) * limit[open]
+  }
+  out
+}
+
 #' Has this scale an actual display window (trained range or explicit
 #' limits)? An untrained scale reports a generic default `dimension()`, which
 #' is not an inherited display window and must not outrank a finite declared
@@ -201,9 +247,9 @@ resolve_stat_baseline <- function(scale, raw_baseline) {
 #' the baseline itself when it is inside the transform domain, otherwise the
 #' visible lower panel boundary (with the documented targeted warning).
 #' @noRd
-baseline_draw_value <- function(baseline_panel, panel_params, axis = "y") {
-  rng <- panel_params[[paste0(axis, ".range")]]
-  floor <- if (is.null(rng)) -Inf else rng[1]
+baseline_draw_value <- function(baseline_panel, panel_params, coord,
+                                axis = "y") {
+  floor <- (panel_extent(panel_params, coord, axis) %||% -Inf)[1]
   if (length(baseline_panel) == 1L && is.finite(baseline_panel)) {
     return(max(baseline_panel, floor))
   }

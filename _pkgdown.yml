@@ -28,7 +28,7 @@ navbar:
         - text: Survival Analysis with ggfunction
           href: articles/survival-analysis.html
         - text: "---"
-        - text: Simulation Verification of KS Coverage
+        - text: Simulation Verification of Band Coverage
           href: articles/coverage-simulation.html
         - text: "---"
         - text: Function Reference

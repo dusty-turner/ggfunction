@@ -38,10 +38,14 @@
 #'   (overrides `args`). Ignored when using the direct hazard interface.
 #' @param cdf_args A named list of additional arguments specific to `cdf_fun`
 #'   (overrides `args`). Ignored when using the direct hazard interface.
-#' @param xlim A numeric vector of length 2 giving the x-range.
+#' @param xlim A numeric vector of length 2 giving the x-range over which to
+#'   draw the hazard, in data coordinates. If the axis goes further, the curve
+#'   stops at `xlim`. If `xlim` is the whole axis, or is not given, the curve
+#'   fills the panel. See the section on how far the curve runs.
 #' @param support A numeric vector of length 2 giving the computational support
 #'   of the distribution. Defaults to `c(-Inf, Inf)`. It is used when deriving
-#'   a CDF from a PDF or a PDF from a CDF.
+#'   a CDF from a PDF or a PDF from a CDF. Below it the hazard is 0. Above it
+#'   there is no hazard, and nothing is drawn.
 #' @param hf_lower Lower integration origin for hazard-derived routes. Present
 #'   for consistency with [geom_pdf()], [geom_cdf()], and [geom_chf()]; direct
 #'   hazard plotting through `fun` does not integrate the hazard.
@@ -50,6 +54,8 @@
 #'   hazard values are negative. Use `FALSE` to suppress this check.
 #' @param check_tol Numeric tolerance used by the hazard validity check.
 #' @param ... Other parameters passed on to [ggplot2::layer()].
+#'
+#' @inheritSection geom_pdf How far the curve runs
 #'
 #' @section Computed variables:
 #' These are calculated by the `stat` part of the layer and can be accessed
@@ -203,7 +209,8 @@ StatHF <- ggproto("StatHF", Stat,
       pdf_args = pdf_args,
       cdf_args = cdf_args,
       support = support,
-      hf_lower = hf_lower
+      hf_lower = hf_lower,
+      hint = grid$eval
     )
     hazard_raw <- fun_injected(grid$eval)
 
@@ -211,11 +218,15 @@ StatHF <- ggproto("StatHF", Stat,
       invisible(check_hf_validity(hazard_raw, tol = check_tol))
     }
 
-    data.frame(
+    out <- data.frame(
       x = grid$panel,
       x_eval = grid$eval,
       y = scale_forward(scales$y, hazard_raw),
       hazard = hazard_raw
+    )
+    stat_insert_boundary_rows(
+      out, support_edges(validate_support_1d(support)), fun_injected,
+      x_scale = scales$x, y_scale = scales$y, value_col = "hazard"
     )
   }
 )
@@ -225,18 +236,28 @@ StatHF <- ggproto("StatHF", Stat,
 GeomHF <- ggproto("GeomHF", GeomPath,
   draw_panel = function(self, data, panel_params, coord, arrow = NULL,
                         lineend = "butt", linejoin = "round", linemitre = 10,
-                        na.rm = FALSE
+                        na.rm = FALSE, fun = NULL, pdf_fun = NULL,
+                        cdf_fun = NULL, survival_fun = NULL, qf_fun = NULL,
+                        hf_lower = -Inf, xlim = NULL,
+                        support = c(-Inf, Inf), n = 101, args = NULL,
+                        pdf_args = NULL, cdf_args = NULL
                         ) {
 
-    x_vals <- data$x
-    y_vals <- data$y
-
-    # Remove NaN values for rendering
-    valid <- !is.nan(y_vals)
-    valid_data <- data[valid, , drop = FALSE]
+    support <- lifetime_support(support, fun, data$x_eval)
+    data <- extend_curve(
+      data, panel_params, coord,
+      as_hf_1d(
+        fun = fun, pdf_fun = pdf_fun, cdf_fun = cdf_fun,
+        survival_fun = survival_fun, qf_fun = qf_fun, args = args,
+        pdf_args = pdf_args, cdf_args = cdf_args, support = support,
+        hf_lower = hf_lower, hint = range(data$x_eval)
+      ),
+      value_col = "hazard", plausible = "nonnegative", n = n, xlim = xlim,
+      stop_at_jumps = TRUE, at = support
+    )
 
     ggproto_parent(GeomPath, self)$draw_panel(
-      valid_data, panel_params, coord,
+      drop_undrawable(data, "hazard"), panel_params, coord,
       arrow = arrow,
       lineend = lineend, linejoin = linejoin, linemitre = linemitre,
       na.rm = na.rm

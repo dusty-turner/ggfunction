@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.11.3)  19 DEC 2026 10:01
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.11.3)  22 DEC 2026 14:12
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -955,7 +955,7 @@ input line 133.
 (pdftex.def)             Requested size: 378.42043pt x 309.54787pt.
 [2 <./ggfunction_files/figure-latex/motivating-1.pdf>] [3 <./ggfunction_files/f
 igure-latex/taxonomy-1.pdf>]
-Overfull \hbox (11.63512pt too wide) in paragraph at lines 252--269
+Overfull \hbox (11.63512pt too wide) in paragraph at lines 256--273
  [][] 
  []
 
@@ -965,23 +965,22 @@ t>
 File: ggfunction_files/figure-latex/gamma-views-1.pdf Graphic file (type pdf)
 <use ggfunction_files/figure-latex/gamma-views-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/gamma-views-1.pdf  used 
-on input line 326.
+on input line 330.
 (pdftex.def)             Requested size: 378.42043pt x 308.0488pt.
-[5]
-<ggfunction_files/figure-latex/prob-shading-1.pdf, id=185, 485.815pt x 193.7237
+[5] [6 <./ggfunction_files/figure-latex/gamma-views-1.pdf>]
+<ggfunction_files/figure-latex/prob-shading-1.pdf, id=200, 485.815pt x 193.7237
 5pt>
 File: ggfunction_files/figure-latex/prob-shading-1.pdf Graphic file (type pdf)
 <use ggfunction_files/figure-latex/prob-shading-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/prob-shading-1.pdf  used
- on input line 402.
+ on input line 416.
 (pdftex.def)             Requested size: 378.42043pt x 150.89699pt.
-[6 <./ggfunction_files/figure-latex/gamma-views-1.pdf>]
 <ggfunction_files/figure-latex/hdr-examples-1.pdf, id=203, 479.7925pt x 193.723
 75pt>
 File: ggfunction_files/figure-latex/hdr-examples-1.pdf Graphic file (type pdf)
 <use ggfunction_files/figure-latex/hdr-examples-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/hdr-examples-1.pdf  used
- on input line 425.
+ on input line 441.
 (pdftex.def)             Requested size: 378.42043pt x 152.79472pt.
 <ggfunction_files/figure-latex/pmf-2d-workflow-1.pdf, id=205, 476.78125pt x 180
 .675pt>
@@ -989,7 +988,7 @@ File: ggfunction_files/figure-latex/pmf-2d-workflow-1.pdf Graphic file (type pd
 f)
 <use ggfunction_files/figure-latex/pmf-2d-workflow-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/pmf-2d-workflow-1.pdf  u
-sed on input line 440.
+sed on input line 456.
 (pdftex.def)             Requested size: 378.42043pt x 143.40987pt.
 <ggfunction_files/figure-latex/discrete-support-1.pdf, id=207, 483.8075pt x 196
 .735pt>
@@ -997,49 +996,49 @@ File: ggfunction_files/figure-latex/discrete-support-1.pdf Graphic file (type p
 df)
 <use ggfunction_files/figure-latex/discrete-support-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/discrete-support-1.pdf  
-used on input line 459.
+used on input line 475.
 (pdftex.def)             Requested size: 378.42043pt x 153.88794pt.
 [7 <./ggfunction_files/figure-latex/prob-shading-1.pdf> <./ggfunction_files/fig
 ure-latex/hdr-examples-1.pdf>] [8 <./ggfunction_files/figure-latex/pmf-2d-workf
 low-1.pdf> <./ggfunction_files/figure-latex/discrete-support-1.pdf>]
-<ggfunction_files/figure-latex/ecdf-workflow-1.pdf, id=270, 417.56pt x 204.765p
+<ggfunction_files/figure-latex/ecdf-workflow-1.pdf, id=268, 417.56pt x 204.765p
 t>
 File: ggfunction_files/figure-latex/ecdf-workflow-1.pdf Graphic file (type pdf)
 
 <use ggfunction_files/figure-latex/ecdf-workflow-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/ecdf-workflow-1.pdf  use
-d on input line 488.
+d on input line 507.
 (pdftex.def)             Requested size: 338.59021pt x 166.04932pt.
-<ggfunction_files/figure-latex/echf-complete-1.pdf, id=272, 485.815pt x 193.723
+<ggfunction_files/figure-latex/echf-complete-1.pdf, id=270, 485.815pt x 193.723
 75pt>
 File: ggfunction_files/figure-latex/echf-complete-1.pdf Graphic file (type pdf)
 
 <use ggfunction_files/figure-latex/echf-complete-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/echf-complete-1.pdf  use
-d on input line 507.
+d on input line 526.
 (pdftex.def)             Requested size: 378.42043pt x 150.89699pt.
 [9 <./ggfunction_files/figure-latex/ecdf-workflow-1.pdf> <./ggfunction_files/fi
 gure-latex/echf-complete-1.pdf>]
-<ggfunction_files/figure-latex/diagnostic-workflow-1.pdf, id=306, 485.815pt x 2
+<ggfunction_files/figure-latex/diagnostic-workflow-1.pdf, id=305, 485.815pt x 2
 85.065pt>
 File: ggfunction_files/figure-latex/diagnostic-workflow-1.pdf Graphic file (typ
 e pdf)
 <use ggfunction_files/figure-latex/diagnostic-workflow-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/diagnostic-workflow-1.pd
-f  used on input line 539.
+f  used on input line 558.
 (pdftex.def)             Requested size: 378.42043pt x 222.04532pt.
 [10 <./ggfunction_files/figure-latex/diagnostic-workflow-1.pdf>]
-<ggfunction_files/figure-latex/survival-workflow-1.pdf, id=339, 485.815pt x 309
+<ggfunction_files/figure-latex/survival-workflow-1.pdf, id=343, 485.815pt x 309
 .155pt>
 File: ggfunction_files/figure-latex/survival-workflow-1.pdf Graphic file (type 
 pdf)
 <use ggfunction_files/figure-latex/survival-workflow-1.pdf>
 Package pdftex.def Info: ggfunction_files/figure-latex/survival-workflow-1.pdf 
- used on input line 598.
+ used on input line 632.
 (pdftex.def)             Requested size: 378.42043pt x 240.80971pt.
 [11 <./ggfunction_files/figure-latex/survival-workflow-1.pdf>]
-LaTeX Font Info:    Trying to load font information for TS1+ppl on input line 6
-72.
+LaTeX Font Info:    Trying to load font information for TS1+ppl on input line 7
+06.
 (/usr/local/texlive/2022/texmf-dist/tex/latex/psnfss/ts1ppl.fd
 File: ts1ppl.fd 2001/06/04 font definitions for TS1/ppl.
 ) [12] [13] [14] [15] (./RJwrapper.bbl (./RJwrapper.brf)
@@ -1048,33 +1047,33 @@ File: ts1ppl.fd 2001/06/04 font definitions for TS1/ppl.
 
 [16]
 LaTeX Font Info:    Font shape `T1/phv/m/it' in size <9> not available
-(Font)              Font shape `T1/phv/m/sl' tried instead on input line 151.
+(Font)              Font shape `T1/phv/m/sl' tried instead on input line 158.
 LaTeX Font Info:    Font shape `T1/phv/m/sl' will be
-(Font)              scaled to size 8.27998pt on input line 151.
+(Font)              scaled to size 8.27998pt on input line 158.
 )
 
 LaTeX Font Warning: Font shape `T1/zi4/m/it' undefined
-(Font)              using `T1/zi4/m/n' instead on input line 1036.
+(Font)              using `T1/zi4/m/n' instead on input line 1075.
 
 LaTeX Font Info:    Font shape `T1/zi4/m/it' will be
-(Font)              scaled to size 9.18004pt on input line 1046.
-) [17] (./RJwrapper.aux)
+(Font)              scaled to size 9.18004pt on input line 1085.
+[17]) [18] (./RJwrapper.aux)
 
 LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 
 Package rerunfilecheck Info: File `RJwrapper.out' has not changed.
 (rerunfilecheck)             Checksum: D075AE91967AB3D69DBD9018C396A322;3532.
 Package rerunfilecheck Info: File `RJwrapper.brf' has not changed.
-(rerunfilecheck)             Checksum: 0450BDD3C9A06165325D0B08FFA4722A;1604.
+(rerunfilecheck)             Checksum: 1C06872F36E233A7C0FA5BDE9E93C487;1664.
  ) 
 Here is how much of TeX's memory you used:
- 27559 strings out of 478268
- 504655 string characters out of 5846347
- 799601 words of memory out of 5000000
- 44736 multiletter control sequences out of 15000+600000
- 541186 words of font info for 398 fonts, out of 8000000 for 9000
+ 27563 strings out of 478268
+ 504771 string characters out of 5846347
+ 798627 words of memory out of 5000000
+ 44742 multiletter control sequences out of 15000+600000
+ 540950 words of font info for 395 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 115i,14n,131p,1065b,701s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 115i,14n,131p,1065b,683s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/usr/local/texlive/2022/texmf-dist/fonts/enc/dvips/base/8r.enc}{/usr/local/t
 exlive/2022/texmf-dist/fonts/enc/dvips/inconsolata/i4-t1-0.enc}</usr/local/texl
 ive/2022/texmf-dist/fonts/type1/public/inconsolata/Inconsolata-zi4r.pfb></usr/l
@@ -1090,10 +1089,10 @@ mf-dist/fonts/type1/urw/helvetic/uhvr8a.pfb></usr/local/texlive/2022/texmf-dist
 /type1/urw/palatino/uplb8a.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/
 urw/palatino/uplr8a.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/urw/pal
 atino/uplri8a.pfb>
-Output written on RJwrapper.pdf (17 pages, 344221 bytes).
+Output written on RJwrapper.pdf (18 pages, 350118 bytes).
 PDF statistics:
- 624 PDF objects out of 1000 (max. 8388607)
- 537 compressed objects within 6 object streams
- 84 named destinations out of 1000 (max. 500000)
+ 634 PDF objects out of 1000 (max. 8388607)
+ 546 compressed objects within 6 object streams
+ 86 named destinations out of 1000 (max. 500000)
  83156 words of extra memory for PDF output out of 89155 (max. 10000000)
 

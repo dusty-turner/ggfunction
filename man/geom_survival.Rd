@@ -123,11 +123,15 @@ When \code{support} has a finite lower endpoint and \code{hf_lower} is left at
 set \code{support} or \code{hf_lower} to the lower support point (for example, \code{0}
 for Weibull or exponential hazards).}
 
-\item{xlim}{A numeric vector of length 2 giving the x-range.}
+\item{xlim}{A numeric vector of length 2 giving the x-range over which to
+draw the survival function, in data coordinates. If the axis goes further, the curve
+stops at \code{xlim}. If \code{xlim} is the whole axis, or is not given, the curve
+fills the panel. See the section on how far the curve runs.}
 
 \item{support}{A numeric vector of length 2 giving the computational support
 of the distribution. Defaults to \code{c(-Inf, Inf)}. It is used when deriving
-survival values from a PDF, quantile, or hazard function.}
+survival values from a PDF, quantile, or hazard function. Below it survival
+is 1, and above it 0.}
 
 \item{n}{Number of points at which to evaluate. Defaults to 101.}
 
@@ -136,7 +140,9 @@ survival values from a PDF, quantile, or hazard function.}
 
 \item{color}{Line color for the survival curve.}
 
-\item{fill}{Fill color for the shaded probability region.}
+\item{fill}{Fill color for the shaded probability region. The region is
+drawn at alpha 0.35 unless an \code{alpha} aesthetic is supplied; the curve
+itself stays at full opacity.}
 
 \item{p}{A single probability. When supplied, the region of the survival
 curve corresponding to cumulative probability \code{p} from the left (that is,
@@ -195,6 +201,24 @@ source is supplied. It understands the following aesthetics:
 \item{Drawing aesthetics}{\code{alpha}, \code{colour}/\code{color}, \code{group},
 \code{linetype}, and \code{linewidth} for the line.}
 }
+}
+
+\section{How far the curve runs}{
+
+A curve is drawn to the edge of the panel, margins included, unless what it
+shows ends before that:
+\itemize{
+\item It stops at \code{xlim} if the axis goes further.
+\item A density or hazard that jumps at the end of its support ends there, like
+the density of an exponential distribution at 0. A hazard or cumulative
+hazard that goes to infinity leaves through the top of the panel.
+}
+
+For this the function is evaluated a little outside of \code{xlim}. If a formula
+holds only on an interval, declare that interval as \code{support}. Outside of it
+the layer uses the values that are known there, such as 0 for a density and 0
+or 1 for a CDF. A formula for a hazard that is shown from time 0 on is taken
+to describe lifetimes and is not used before time 0.
 }
 
 \examples{

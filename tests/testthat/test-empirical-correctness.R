@@ -15,52 +15,157 @@ test_that("the equal-precision KM band has no false terminal interval", {
     ep_range = c(0.2, 0.8)
   )
 
-  expect_gt(nrow(band), 0)
-  reference <- band[
-    !band$domain_anchor &
-      !duplicated(band$x, fromLast = TRUE),
-    c("x", "ymin", "ymax")
-  ]
+  # Without censoring a(t) = 1 - S(t), so the events at 1, 2, 3 and 4 are in
+  # the domain, and the half-width on the arcsine scale is c / (2 sqrt(n)).
+  center <- asin(sqrt(c(0.8, 0.6, 0.4, 0.2)))
+  half <- .ep_critical_value(0.2, 0.8, 0.05) / (2 * sqrt(5))
+  reference <- band[!duplicated(band$x, fromLast = TRUE), ]
   expect_equal(reference$x, 1:4)
-  expect_false(any(band$x == 5 & band$ymin == 0 & band$ymax == 0))
-  expect_true(all(band$ymax >= band$ymin))
-  expect_equal(
-    reference$ymin,
-    c(0.2807085, 0, 0, 0),
-    tolerance = 1e-6
-  )
-  expect_equal(
-    reference$ymax,
-    c(1, 1, 1, 0.7192915),
-    tolerance = 1e-6
-  )
+  expect_equal(reference$ymin[1:3], sin(pmax(0, center - half))[1:3]^2)
+  expect_equal(reference$ymax[1:3], sin(pmin(pi / 2, center + half))[1:3]^2)
 
-  anchor <- band[band$domain_anchor, , drop = FALSE]
-  expect_equal(unique(anchor$x), 5)
-  expect_true(all(!anchor$jump))
-  expect_equal(unique(anchor$ymin), 0, tolerance = 1e-6)
-  expect_equal(unique(anchor$ymax), 0.7192915, tolerance = 1e-6)
+  # The band ends at the last event in the domain, with the limits that hold
+  # until then. The event at 5 has no defined variance.
+  expect_equal(reference$ymin[4], reference$ymin[3])
+  expect_equal(reference$ymax[4], reference$ymax[3])
+  expect_true(all(band$ymax > band$ymin))
 })
 
-test_that("the default plug-in band excludes the singular terminal row", {
+test_that("the KM band covers only event times inside ep_range", {
+  set.seed(3)
+  d <- data.frame(x = rexp(60), status = rbinom(60, 1, 0.8), group = 1)
+  tab <- .tabulate_km(d$x, d$status, na.rm = FALSE)
+  G <- cumsum(tab$n_event / (tab$n_risk * (tab$n_risk - tab$n_event)))
+  a <- 60 * G / (1 + 60 * G)
+
+  for (range in list(c(0.05, 0.95), c(0.1, 0.5), c(0.3, 0.9))) {
+    band <- StatECDFKMBand$compute_group(
+      d, scales = list(x = NULL, y = NULL), ep_range = range
+    )
+    inside <- which(is.finite(a) & a >= range[1] & a <= range[2])
+    expect_equal(min(band$x), tab$time[min(inside)])
+    expect_equal(max(band$x), tab$time[max(inside)])
+  }
+})
+
+test_that("the KM band needs two events in its domain", {
+  # Without censoring the four events have a(t) = 0.25, 0.5, 0.75 and 1.
+  tab <- .tabulate_km(1:4, rep(1L, 4), na.rm = FALSE)
+  expect_equal(.km_ep_band(tab, ep_range = c(0.3, 0.8))$x, c(2, 3))
+  # An event at an end point of the domain belongs to it.
+  expect_equal(.km_ep_band(tab, ep_range = c(0.5, 0.75))$x, c(2, 3))
+  expect_equal(nrow(.km_ep_band(tab, ep_range = c(0.3, 0.6))), 0)
+})
+
+test_that("Nelson-Aalen intervals are H -/+ z sqrt(sum d / n^2)", {
+  time <- c(2, 2, 3, 5, 5, 5, 7, 8)
+  status <- c(1, 0, 1, 1, 1, 0, 0, 1)
+  # Events at 2, 3, 5 and 8, with 8, 6, 5 and 1 at risk.
+  hazard <- cumsum(c(1 / 8, 1 / 6, 2 / 5, 1))
+  se <- sqrt(cumsum(c(1 / 8^2, 1 / 6^2, 2 / 5^2, 1)))
+  for (level in c(0.5, 0.95)) {
+    z <- qnorm((1 + level) / 2)
+    d <- StatECHFNAInterval$compute_group(
+      data.frame(x = time, status = status), list(x = NULL, y = NULL), level = level
+    )
+    expect_equal(d$x, c(2, 3, 5, 8))
+    expect_equal(d$ymin, pmax(0, hazard - z * se))
+    expect_equal(d$ymax, hazard + z * se)
+  }
+})
+
+test_that("curves without events are flat over the follow-up", {
+  no_scales <- list(x = NULL, y = NULL)
+  d <- data.frame(x = c(3, 1, 2), status = 0)
+  km <- StatECDFKM$compute_group(d, no_scales)
+  expect_equal(km$x, c(1, 3))
+  expect_equal(km$survival, c(1, 1))
+  na <- StatECHFNA$compute_group(d, no_scales)
+  expect_equal(na$x, c(1, 3))
+  expect_equal(na$y, c(0, 0))
+  for (out in list(km, na)) {
+    expect_false(any(out$jump))
+    expect_equal(out$y_prev, out$y)
+  }
+  expect_equal(nrow(StatECDFKM$compute_group(d[1, ], no_scales)), 1)
+  expect_equal(nrow(StatECHFNA$compute_group(d[1, ], no_scales)), 1)
+  expect_equal(StatCensorMarks$compute_group(d, no_scales)$x, c(1, 2, 3))
+})
+
+test_that("unusable censored observations are dropped with one warning", {
+  d <- data.frame(x = c(1, 2, NA, 4, Inf), status = c(1, NA, 0, 0, 0))
+  expect_warning(marks <- .censoring_times(d$x, d$status, na.rm = FALSE), "Removed 3")
+  expect_equal(marks, 4)
+  expect_no_warning(.censoring_times(d$x, d$status, na.rm = TRUE))
+  expect_no_warning(.censoring_times(c(1, 4), c(1, 0), na.rm = FALSE))
+  expect_equal(.observed_time_range(d$x, d$status), c(1, 4))
+  expect_null(.observed_time_range(c(NA, 1), c(1, NA)))
+})
+
+test_that("ep_range = NULL uses every event time with a finite variance", {
   d <- data.frame(x = 1:5, status = rep(1L, 5), group = 1)
   band <- StatECDFKMBand$compute_group(
-    d, scales = list(x = NULL, y = NULL), level = 0.95
+    d, scales = list(x = NULL, y = NULL), ep_range = NULL
   )
-  expect_false(any(band$x == 5 & band$ymin == 0 & band$ymax == 0))
-  expect_true(all(band$ymax >= band$ymin))
-  anchor <- band[band$domain_anchor, , drop = FALSE]
-  expect_equal(unique(anchor$x), 5)
+  expect_equal(unique(band$x), 1:4)
+  expect_true(all(band$ymax > band$ymin))
+  half <- .ep_critical_value(0.2, 0.8, 0.05) / (2 * sqrt(5))
+  expect_equal(band$ymin[1], sin(asin(sqrt(0.8)) - half)^2)
 })
 
 test_that("the EP critical value matches its reference and rejects bad domains", {
-  expect_equal(.ep_critical_value(0.1, 0.8, 0.05), 2.986739, tolerance = 1e-5)
-  expect_equal(.ep_critical_value(0.2, 0.8, 0.05), 2.902927, tolerance = 1e-5)
+  expect_equal(.ep_critical_value(0.1, 0.8, 0.05), 2.98672415, tolerance = 1e-8)
+  expect_equal(.ep_critical_value(0.2, 0.8, 0.05), 2.90292769, tolerance = 1e-8)
   expect_error(.ep_critical_value(0.8, 0.2, 0.05), "0 < a_L < a_U < 1")
   expect_error(.ep_critical_value(0.5, 0.5, 0.05), "0 < a_L < a_U < 1")
-  expect_error(validate_ep_range(c(0.8, 0.2)), "ep_range")
-  expect_error(validate_ep_range(c(0, 0.5)), "ep_range")
+  for (bad in list(c(0.8, 0.2), c(0.5, 0.5), c(0, 0.5), c(0.5, 1), c(NA, 0.5),
+                   c(0.5, Inf), 0.5, c(0.1, 0.5, 0.9), c("0.1", "0.9"))) {
+    expect_error(validate_ep_range(bad), "ep_range")
+  }
+  expect_equal(validate_ep_range(c(0.1, 0.9)), c(0.1, 0.9))
+  for (bad in list(c(0, 0.5), c(0.5, 1), c(NA, 0.5), c(0.5, Inf))) {
+    expect_error(.ep_critical_value(bad[1], bad[2], 0.05), "0 < a_L < a_U < 1")
+  }
   expect_error(geom_ecdf_km(ep_range = c(0.9, 0.1)), "ep_range")
+})
+
+test_that("the EP critical value is the largest root at every level", {
+  tail_prob <- function(x, a_L, a_U) {
+    L <- log(a_U * (1 - a_L) / (a_L * (1 - a_U)))
+    4 * dnorm(x) / x + dnorm(x) * (x - 1 / x) * L
+  }
+  for (level in c(0.5, 0.8, 0.9, 0.99, 1 - 1e-6)) {
+    crit <- .ep_critical_value(0.05, 0.95, 1 - level)
+    expect_equal(tail_prob(crit, 0.05, 0.95), 1 - level, tolerance = 1e-6)
+    beyond <- seq(crit + 1e-6, crit + 20, length.out = 500)
+    expect_true(all(tail_prob(beyond, 0.05, 0.95) < 1 - level))
+  }
+
+  # A band is never narrower than a pointwise interval, and wider bands go
+  # with higher levels, also where the approximation has no root.
+  levels <- c(0.01, 0.1, 0.3, 0.5, 0.7, 0.9, 0.99)
+  crit <- vapply(1 - levels, .ep_critical_value, numeric(1), a_L = 0.4, a_U = 0.6)
+  expect_true(all(crit >= qnorm(1 - (1 - levels) / 2)))
+  expect_false(is.unsorted(crit))
+})
+
+test_that("confidence levels are validated by every layer with a band", {
+  ctors <- list(
+    function(level) geom_ecdf(level = level),
+    function(level) geom_eqf(level = level),
+    function(level) geom_echf(level = level),
+    function(level) geom_ecdf_km(level = level),
+    function(level) geom_echf_na(level = level),
+    function(level) geom_ppplot(fun = pnorm, null_type = "continuous", level = level),
+    function(level) geom_spplot(fun = pnorm, null_type = "continuous", level = level),
+    function(level) geom_qqplot(fun = qnorm, level = level)
+  )
+  for (ctor in ctors) {
+    for (bad in list(0, 1, 95, -0.1, NA_real_, c(0.9, 0.95), "0.95")) {
+      expect_error(ctor(bad), "level")
+    }
+    expect_no_error(ctor(0.5))
+  }
 })
 
 test_that("degenerate data omit the band with a warning, never qnorm", {
@@ -158,7 +263,7 @@ test_that("anchors draw no vertical segments or event points", {
   expect_equal(verticals2, 0L)
 })
 
-test_that("bands extend through late censoring without new inference", {
+test_that("the band stops at its last event, before late censoring", {
   d <- data.frame(
     time = c(1, 2, 3, 4, 10),
     status = c(1L, 1L, 1L, 1L, 0L)
@@ -167,11 +272,9 @@ test_that("bands extend through late censoring without new inference", {
     ggplot(d, aes(time, status = status)) +
       geom_ecdf_km(censor_marks = FALSE, ep_range = c(0.2, 0.8))
   )
-  band <- b$data[[1]]
-  expect_equal(max(band$x), 10)
-  last_two <- tail(band, 2)
-  expect_equal(last_two$ymin[1], last_two$ymin[2])
-  expect_equal(last_two$ymax[1], last_two$ymax[2])
+  # The curve reaches the end of follow-up; the band claims nothing there.
+  expect_equal(max(b$data[[1]]$x), 4)
+  expect_equal(max(b$data[[2]]$x), 10)
 })
 
 test_that("each grouped curve stops at its own follow-up", {
